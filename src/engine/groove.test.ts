@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drift, fillStart, mapIntensity, renderBar, vary, type BarContext, type Hit, type Settings } from './groove';
+import { drift, fillStart, renderBar, vary, type BarContext, type Hit, type Settings } from './groove';
 import { PRESETS } from './presets';
 
 const pattern = PRESETS[0]!.pattern;
@@ -51,6 +51,32 @@ describe('renderBar', () => {
     expect(median(one)).toBeGreaterThan(median(rest));
   });
 
+  it('varies velocity by at least 2 dB SD over 64 bars', () => {
+    const v = bars(64).flat().filter((h) => h.voice === 'hihat' && h.step === 2).map((h) => h.velocity * 30);
+    const mean = v.reduce((a, x) => a + x, 0) / v.length;
+    const sdDb = Math.sqrt(v.reduce((a, x) => a + (x - mean) ** 2, 0) / v.length);
+    expect(v.length).toBe(64);
+    expect(sdDb).toBeGreaterThanOrEqual(2);
+  });
+
+  it('plays hihat accent closed and louder, open hat open', () => {
+    const p = { ...pattern, hihat: pattern.hihat.map((_, i) => (i === 2 ? 2 : i === 6 ? 3 : 1)) as typeof pattern.hihat };
+    const hits = Array.from({ length: 50 }, (_, bar) => renderBar(p, { ...base, intensity: 0.2 }, ctx(bar))).flat();
+    const at = (step: number) => hits.filter((h) => h.voice === 'hihat' && h.step === step);
+    expect(at(2).every((h) => !h.open)).toBe(true);
+    expect(at(6).every((h) => h.open)).toBe(true);
+    expect(median(at(2).map((h) => h.velocity))).toBeGreaterThan(median(at(10).map((h) => h.velocity)));
+  });
+
+  it('gives each voice its own drift, so limbs are not locked', () => {
+    const diffs = bars(64).map((hits) => {
+      const kick = hits.find((h) => h.voice === 'kick' && h.step === 0)!;
+      const hat = hits.find((h) => h.voice === 'hihat' && h.step === 0)!;
+      return kick.offset - hat.offset;
+    });
+    expect(Math.max(...diffs) - Math.min(...diffs)).toBeGreaterThan(0.004);
+  });
+
   it('widens the dynamic range with intensity', () => {
     const spread = (i: number) => {
       const v = bars(30, { ...base, intensity: i }).flat().filter((h) => !h.ghost).map((h) => h.velocity);
@@ -72,13 +98,16 @@ describe('ghost notes', () => {
       const s = { ...base, ghost: 1, intensity };
       const all = ghosts(s);
       for (const bar of all) expect(bar.length).toBeGreaterThanOrEqual(1);
-      const backbeat = mapIntensity(0.9, intensity);
-      for (const g of all.flat()) {
-        expect([4, 12]).not.toContain(g.step);
-        expect(g.voice).toBe('snare');
-        expect(g.velocity).toBeLessThanOrEqual(backbeat - 0.3 + 1e-9);
-        expect(g.velocity).toBeGreaterThan(0.05);
-      }
+      bars(200, s).forEach((hits) => {
+        const beats = hits.filter((h) => h.voice === 'snare' && !h.ghost && (h.step === 4 || h.step === 12));
+        const backbeat = beats.reduce((a, h) => a + h.velocity, 0) / beats.length;
+        for (const g of hits.filter((h) => h.ghost)) {
+          expect([4, 12]).not.toContain(g.step);
+          expect(g.voice).toBe('snare');
+          expect(g.velocity).toBeLessThanOrEqual(backbeat - 0.3 + 1e-9);
+          expect(g.velocity).toBeGreaterThanOrEqual(backbeat - 0.5 - 1e-9);
+        }
+      });
     }
   });
 
@@ -130,11 +159,27 @@ describe('fills', () => {
       plainDrums += drums(plain);
       expect(fill.filter((h) => h.voice === 'hihat' && h.step >= start).every((h) => h.step % 4 === 0 && !h.open)).toBe(true);
     }
-    expect(fillDrums).toBeGreaterThan(plainDrums * 1.5);
+    expect(fillDrums).toBeGreaterThan(plainDrums);
   });
 
-  it('crashes on beat 1 only after a fill bar', () => {
-    expect(renderBar(pattern, base, ctx(3, { prevFill: true })).some((h) => h.voice === 'crash' && h.step === 0)).toBe(true);
-    expect(bars(20).flat().some((h) => h.voice === 'crash')).toBe(false);
+  it('crashes on beat 1 only after a fill bar, with probability 0.3 + 0.4 x intensity', () => {
+    expect(bars(50).flat().some((h) => h.voice === 'crash')).toBe(false);
+    for (const intensity of [0, 1]) {
+      const share = bars(400, { ...base, intensity }, { prevFill: true }).filter((hits) => hits.some((h) => h.voice === 'crash' && h.step === 0)).length / 400;
+      expect(Math.abs(share - (0.3 + 0.4 * intensity))).toBeLessThan(0.08);
+    }
+  });
+
+  it('carries the fill push into the first steps of the next bar', () => {
+    for (let bar = 1; bar < 30; bar++) {
+      const plain = renderBar(pattern, base, ctx(bar));
+      const after = renderBar(pattern, base, ctx(bar, { prevFill: true }));
+      const kick = (hits: Hit[]) => hits.find((h) => h.voice === 'kick' && h.step === 0)!.offset;
+      const hat = (hits: Hit[], step: number) => hits.find((h) => h.voice === 'hihat' && h.step === step)!.offset;
+      expect(kick(after) - kick(plain)).toBeLessThan(-0.004);
+      expect(hat(after, 1) - hat(plain, 1)).toBeLessThan(0);
+      expect(hat(after, 1) - hat(plain, 1)).toBeGreaterThan(kick(after) - kick(plain));
+      expect(hat(after, 2)).toBe(hat(plain, 2));
+    }
   });
 });

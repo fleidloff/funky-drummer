@@ -9,7 +9,12 @@ export interface Kit {
 
 const LEVEL = { kick: 1, snare: 0.7, hihat: 0.32, tomHi: 0.6, tomLo: 0.7, crash: 0.28 };
 
-const dbGain = (v: number) => Math.pow(10, (1.5 * (v - 1)));
+const NOISE_SECONDS = 2;
+const SNARE_MODES = [1, 1.594, 2.136, 2.296];
+
+const dbGain = (v: number) => Math.pow(10, 1.5 * (v - 1));
+
+export const noiseOffset = (rand: number, dur: number, bufferDur = NOISE_SECONDS) => rand * Math.max(0, bufferDur - dur);
 
 function tanhCurve(drive: number) {
   const curve = new Float32Array(1024);
@@ -35,7 +40,7 @@ function roomImpulse(ctx: BaseAudioContext) {
 }
 
 export function createKit(ctx: BaseAudioContext): Kit {
-  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const noise = ctx.createBuffer(1, ctx.sampleRate * NOISE_SECONDS, ctx.sampleRate);
   const nd = noise.getChannelData(0);
   for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
   const kickCurve = tanhCurve(2.2);
@@ -61,7 +66,7 @@ export function createKit(ctx: BaseAudioContext): Kit {
   const noiseSrc = (t: number, dur: number) => {
     const src = ctx.createBufferSource();
     src.buffer = noise;
-    src.start(t, Math.random() * 0.5, dur);
+    src.start(t, noiseOffset(Math.random(), dur), Math.min(dur, NOISE_SECONDS));
     return src;
   };
 
@@ -97,36 +102,49 @@ export function createKit(ctx: BaseAudioContext): Kit {
   function kick(out: AudioNode, t: number, v: number) {
     const amp = dbGain(v);
     const osc = ctx.createOscillator();
-    osc.frequency.setValueAtTime(90 + 40 * v, t);
-    osc.frequency.exponentialRampToValueAtTime(52, t + 0.05);
+    osc.frequency.setValueAtTime(95 + 35 * v, t);
+    osc.frequency.exponentialRampToValueAtTime(62, t + 0.04);
     const shaper = ctx.createWaveShaper();
     shaper.curve = kickCurve;
     const lp = filter('lowpass', 3500);
-    osc.connect(env(t, amp, 0.16 + 0.1 * v, 0.002)).connect(shaper).connect(lp).connect(out);
+    shaper.connect(lp).connect(out);
+    osc.connect(env(t, amp, 0.12 + 0.08 * v, 0.002)).connect(shaper);
     osc.start(t);
-    osc.stop(t + 0.5);
-    noiseSrc(t, 0.004).connect(filter('highpass', 1500)).connect(env(t, amp * v * v * 0.5, 0.004)).connect(out);
+    osc.stop(t + 0.4);
+    const beater = ctx.createOscillator();
+    beater.type = 'triangle';
+    beater.frequency.setValueAtTime(180, t);
+    beater.frequency.exponentialRampToValueAtTime(110, t + 0.03);
+    beater.connect(env(t, amp * (0.35 + 0.3 * v), 0.06, 0.001)).connect(shaper);
+    beater.start(t);
+    beater.stop(t + 0.2);
+    noiseSrc(t, 0.005).connect(filter('highpass', 1500)).connect(env(t, amp * v * v * 0.5, 0.004)).connect(out);
   }
 
   function snare(out: AudioNode, t: number, v: number, ghost: boolean) {
     const amp = dbGain(v);
-    const body = env(t, amp * (ghost ? 0.6 : 0.45), 0.07 + 0.05 * v);
-    body.connect(out);
-    for (const f of [180, 330]) {
+    const strike = Math.random();
+    const decay = 0.8 + 0.4 * v;
+    SNARE_MODES.forEach((ratio, i) => {
       const osc = ctx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f * 1.08, t);
-      osc.frequency.exponentialRampToValueAtTime(f, t + 0.03);
-      osc.connect(body);
+      osc.frequency.setValueAtTime(185 * ratio * 1.04, t);
+      osc.frequency.exponentialRampToValueAtTime(185 * ratio, t + 0.025);
+      const level = i === 0 ? 1 - 0.45 * strike : (0.25 + 0.55 * strike) / i;
+      osc.connect(env(t, amp * 0.4 * level * (ghost ? 1.3 : 1 - 0.25 * strike), (0.09 - 0.012 * i) * decay)).connect(out);
       osc.start(t);
-      osc.stop(t + 0.3);
-    }
+      osc.stop(t + 0.35);
+    });
     const dark = ghost || v < 0.35;
-    noiseSrc(t, 0.4)
+    const wires = amp * (dark ? 0.3 : Math.pow(v, 1.5) * (0.6 + 0.4 * strike));
+    noiseSrc(t, 0.5)
+      .connect(filter('highpass', 1800))
+      .connect(filter('bandpass', dark ? 3500 : 4500 + 2500 * v, 0.8))
+      .connect(env(t + 0.004, wires, dark ? 0.08 : 0.18 + 0.2 * v, 0.003))
+      .connect(out);
+    noiseSrc(t, 0.03)
       .connect(filter('highpass', 1200))
-      .connect(filter('peaking', 5000, 1, 4))
-      .connect(filter('lowpass', dark ? 2800 : 4000 + 8000 * v))
-      .connect(env(t, amp * (dark ? 0.35 : Math.pow(v, 1.5)), dark ? 0.06 : 0.12 + 0.14 * v))
+      .connect(filter('lowpass', dark ? 3000 : 6000 + 8000 * v))
+      .connect(env(t, amp * 0.5 * (0.5 + 0.5 * strike), 0.02))
       .connect(out);
   }
 
@@ -137,16 +155,6 @@ export function createKit(ctx: BaseAudioContext): Kit {
     const shelf = filter('highshelf', 9000, 0.7, -6 + 8 * v);
     const src = noiseSrc(t, open ? 1 : 0.2);
     for (const [f, q] of [[7100, 4], [10200, 5], [13400, 3]] as const) src.connect(filter('bandpass', f, q)).connect(shelf);
-    for (const f of [317, 465]) {
-      const sq = ctx.createOscillator();
-      sq.type = 'square';
-      sq.frequency.value = f;
-      const mixG = ctx.createGain();
-      mixG.gain.value = 0.05;
-      sq.connect(mixG).connect(filter('bandpass', 10000, 2)).connect(shelf);
-      sq.start(t);
-      sq.stop(t + (open ? 1 : 0.15));
-    }
     shelf.connect(filter('highpass', 6000)).connect(g).connect(out);
     noiseSrc(t, 0.003).connect(filter('bandpass', 4000, 1.2)).connect(env(t, amp * 0.5, 0.003)).connect(out);
     if (open) openHat = { gain: g, start: t };
@@ -164,8 +172,7 @@ export function createKit(ctx: BaseAudioContext): Kit {
   }
 
   function crash(out: AudioNode, t: number, v: number) {
-    choke(t);
-    noiseSrc(t, 1)
+    noiseSrc(t, 1.8)
       .connect(filter('highpass', 4500))
       .connect(filter('peaking', 8000, 1, 5))
       .connect(env(t, dbGain(v), 1.6, 0.003))

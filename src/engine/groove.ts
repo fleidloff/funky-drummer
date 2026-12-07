@@ -1,10 +1,12 @@
 export type Instrument = 'kick' | 'snare' | 'hihat';
 export type Voice = Instrument | 'tomHi' | 'tomLo' | 'crash';
-export type Cell = 0 | 1 | 2;
+export type Cell = 0 | 1 | 2 | 3;
 export type Pattern = Record<Instrument, Cell[]>;
 
 export const INSTRUMENTS: readonly Instrument[] = ['kick', 'snare', 'hihat'];
 export const STEPS = 16;
+export const maxCell = (inst: Instrument): Cell => (inst === 'hihat' ? 3 : 2);
+export const phraseLength = (fillEvery: 0 | 4 | 8) => fillEvery || 4;
 
 export interface Settings {
   bpm: number;
@@ -30,14 +32,16 @@ export interface BarContext {
   prevFill: boolean;
 }
 
-const enum Stage { Vary = 1, Fill, GhostFigure, GhostBar, OpenHat, Velocity, Timing, Drift }
+const enum Stage { Vary = 1, Fill, GhostFigure, GhostBar, OpenHat, Velocity, Timing, Drift, VoiceDrift, Dynamics, Crash }
 
 const VOICE_ID: Record<Voice, number> = { kick: 0, snare: 1, hihat: 2, tomHi: 3, tomLo: 4, crash: 5 };
 const GHOST_WEIGHT = [0, 0.1, 0.3, 0.6, 0, 0.3, 0.7, 0.8, 0.2, 0.7, 0.4, 0.8, 0, 0.3, 0.6, 0.7];
 const BACKBEATS = [4, 12];
 const MAX_OFFSET = 0.025;
 const DRIFT = 0.008;
-const DRIFT_PERIOD = 6;
+const VOICE_DRIFT = 0.004;
+const VELOCITY_NOISE = 0.21;
+const PHRASE_DYNAMICS = 0.05;
 
 function mix(h: number): number {
   h ^= h >>> 16;
@@ -64,18 +68,24 @@ const tri = (seed: number, bar: number, stage: number, key: number) =>
   one(seed, bar, stage, key) + one(seed, bar, stage, key + 2048) - 1;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export function drift(seed: number, absStep: number): number {
-  const k = Math.floor(absStep / DRIFT_PERIOD);
-  const f = absStep / DRIFT_PERIOD - k;
-  const a = one(seed, k, Stage.Drift, 0) * 2 - 1;
-  const b = one(seed, k + 1, Stage.Drift, 0) * 2 - 1;
-  const w = (1 - Math.cos(f * Math.PI)) / 2;
-  return (a + (b - a) * w) * DRIFT;
+function smooth(seed: number, stage: number, key: number, x: number, period: number): number {
+  const k = Math.floor(x / period);
+  const f = x / period - k;
+  const a = one(seed, k, stage, key) * 2 - 1;
+  const b = one(seed, k + 1, stage, key) * 2 - 1;
+  return a + (b - a) * ((1 - Math.cos(f * Math.PI)) / 2);
 }
+
+export const drift = (seed: number, absStep: number) => smooth(seed, Stage.Drift, 0, absStep, 6) * DRIFT;
+
+const voiceDrift = (seed: number, voice: Voice, absStep: number) =>
+  smooth(seed, Stage.VoiceDrift, VOICE_ID[voice], absStep, 5 + VOICE_ID[voice]) * VOICE_DRIFT;
 
 export function fillStart(seed: number, bar: number, intensity: number): 8 | 12 {
   return rng(seed, bar, Stage.Fill)() < 0.25 + 0.5 * intensity ? 8 : 12;
 }
+
+const fillPush = (start: number, sd: number) => -Math.min(0.025 * (STEPS - start - 1) * sd, 0.02);
 
 interface Note {
   step: number;
@@ -83,16 +93,17 @@ interface Note {
   open: boolean;
   ghost: boolean;
   fill: boolean;
+  accent: boolean;
   base: number;
   sub: number;
 }
 
 const note = (step: number, voice: Voice, base: number, extra: Partial<Note> = {}): Note => ({
-  step, voice, base, open: false, ghost: false, fill: false, sub: 0, ...extra,
+  step, voice, base, open: false, ghost: false, fill: false, accent: false, sub: 0, ...extra,
 });
 
 export function vary(p: Pattern, s: Settings, bar: number, seed: number): Pattern {
-  const phrase = s.fillEvery || 4;
+  const phrase = phraseLength(s.fillEvery);
   const pos = bar % phrase;
   const weight = pos === 0 ? 0.4 : pos === phrase - 1 ? 1.6 : 1;
   const r = rng(seed, bar, Stage.Vary);
@@ -118,7 +129,7 @@ export function vary(p: Pattern, s: Settings, bar: number, seed: number): Patter
       const at = pick([...Array(STEPS).keys()].filter((i) => i % 4 === 3 && out.hihat[i]));
       if (at !== undefined) out.hihat[at] = 0;
     } else if (out.hihat[14]) {
-      out.hihat[14] = 2;
+      out.hihat[14] = 3;
     }
   }
   return out;
@@ -150,23 +161,30 @@ function ghostSteps(p: Pattern, s: Settings, c: BarContext): number[] {
   return [...figure];
 }
 
+// s snare, S accented snare, g ghost, d drag (two ghost 32nds), f flam, k kick, h/l high/low tom
 const FILLS: Record<4 | 8, string[]> = {
-  8: ['sssshhll', 'skskskSl', 'f.f.hhll', 'S..S.kSl'],
-  4: ['sshl', 'skhl', 'ffhl', 'SkSl'],
+  8: ['......sS', 'g.gSg.gS', 'd.S.d.fS', 'k.Sk.kSs', 'S.gS.gkS', 'f..f..fS', 'skgskgSS', 'sssshhll'],
+  4: ['..sS', 'gdgS', 'f.fS', 'kSkS', 'dSkS', 'sshl'],
 };
 
 function fillNotes(start: 8 | 12, r: () => number): Note[] {
   const len = (STEPS - start) as 4 | 8;
   const tpl = FILLS[len][Math.floor(r() * FILLS[len].length)] ?? '';
+  const lo = 0.5 + 0.2 * r();
+  const hi = 0.85 + 0.15 * r();
+  const curve = 0.6 + 1.4 * r();
   const out: Note[] = [];
   [...tpl].forEach((ch, i) => {
     const step = start + i;
-    const base = Math.min(1, 0.5 + (0.5 * i) / (len - 1) + (ch === 'S' ? 0.15 : 0));
-    const voice: Voice | null =
-      ch === 's' || ch === 'S' || ch === 'f' ? 'snare' : ch === 'k' ? 'kick' : ch === 'h' ? 'tomHi' : ch === 'l' ? 'tomLo' : null;
-    if (!voice) return;
-    out.push(note(step, voice, base, { fill: true }));
-    if (ch === 'f') out.push(note(step, 'snare', base * 0.6, { fill: true, sub: 0.5 }));
+    const base = Math.min(1, lo + (hi - lo) * Math.pow(i / (len - 1), curve) + (ch === 'S' ? 0.12 : 0));
+    const fill = { fill: true };
+    if (ch === 'g') out.push(note(step, 'snare', 0, { ...fill, ghost: true }));
+    else if (ch === 'd') out.push(note(step, 'snare', 0, { ...fill, ghost: true }), note(step, 'snare', 0, { ...fill, ghost: true, sub: 0.5 }));
+    else if (ch === 'f') out.push(note(step, 'snare', base * 0.5, { ...fill, sub: -0.12 }), note(step, 'snare', base, fill));
+    else if (ch === 's' || ch === 'S') out.push(note(step, 'snare', base, fill));
+    else if (ch === 'k') out.push(note(step, 'kick', base, fill));
+    else if (ch === 'h') out.push(note(step, 'tomHi', base, fill));
+    else if (ch === 'l') out.push(note(step, 'tomLo', base, fill));
   });
   return out;
 }
@@ -174,7 +192,7 @@ function fillNotes(start: 8 | 12, r: () => number): Note[] {
 function positionWeight(voice: Voice, step: number): number {
   if (voice === 'hihat') return step % 4 === 0 ? 1 : step % 2 === 0 ? 0.8 : 0.6;
   if (voice === 'snare') return BACKBEATS.includes(step) ? 1 : 0.85;
-  if (voice === 'kick') return step === 0 ? 1 : 0.85;
+  if (voice === 'kick') return step === 0 ? 1 : 0.95;
   return 1;
 }
 
@@ -195,8 +213,8 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
   for (const inst of INSTRUMENTS) {
     pat[inst].forEach((cell, step) => {
       if (!cell) return;
-      if (inst === 'hihat') notes.push(note(step, 'hihat', 0.85, { open: cell === 2 }));
-      else notes.push(note(step, inst, cell === 2 ? 1 : 0.78));
+      if (cell === 2) notes.push(note(step, inst, 1, { accent: true }));
+      else notes.push(note(step, inst, inst === 'hihat' ? 0.85 : 0.78, { open: cell === 3 }));
     });
   }
 
@@ -205,6 +223,17 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
     const hat = notes.find((n) => n.voice === 'hihat' && n.step === at);
     if (hat) hat.open = true;
   }
+
+  const keyOf = (n: Note) => n.step * 16 + VOICE_ID[n.voice] * 2 + (n.sub ? 1 : 0) + (n.sub > 0 ? 1024 : 0);
+  const shapedVelocity = (n: Note) => {
+    const shaped = mapIntensity(n.base * (n.fill || n.accent ? 1 : positionWeight(n.voice, n.step)), s.intensity);
+    const dyn = PHRASE_DYNAMICS * smooth(c.seed, Stage.Dynamics, 0, c.bar + n.step / STEPS, 4);
+    return shaped + dyn + VELOCITY_NOISE * tri(c.seed, c.bar, Stage.Velocity, keyOf(n));
+  };
+  const backbeats = notes.filter((n) => n.voice === 'snare' && BACKBEATS.includes(n.step));
+  const reference = backbeats.length
+    ? backbeats.reduce((a, n) => a + clamp(shapedVelocity(n), 0.05, 1), 0) / backbeats.length
+    : mapIntensity(0.9, s.intensity);
 
   const start = c.fill ? fillStart(c.seed, c.bar, s.intensity) : STEPS;
   for (const step of ghostSteps(pat, s, c)) {
@@ -218,19 +247,21 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
     for (const n of notes) if (n.step >= start) n.open = false;
     notes.push(...fillNotes(start as 8 | 12, fr));
   }
-  if (c.prevFill) notes.push(note(0, 'crash', 0.95));
+  if (c.prevFill && one(c.seed, c.bar, Stage.Crash, 0) < 0.3 + 0.4 * s.intensity) notes.push(note(0, 'crash', 0.95, { accent: true }));
 
-  const backbeat = mapIntensity(0.9, s.intensity);
+  const endPush = fillPush(start, sd);
+  const carry = c.prevFill ? fillPush(fillStart(c.seed, c.bar - 1, s.intensity), sd) : 0;
+  const velocityOf = (n: Note) =>
+    n.ghost ? reference + (-15 + 6 * one(c.seed, c.bar, Stage.Velocity, keyOf(n))) / 30 : shapedVelocity(n);
+
   const hits = notes.map((n): Hit => {
-    const key = n.step * 16 + VOICE_ID[n.voice] * 2 + (n.sub ? 1 : 0);
-    let velocity: number;
-    if (n.ghost) {
-      velocity = backbeat + (-15 + 6 * one(c.seed, c.bar, Stage.Velocity, key)) / 30;
-    } else {
-      velocity = mapIntensity(n.base * (n.fill ? 1 : positionWeight(n.voice, n.step)) + 0.06 * tri(c.seed, c.bar, Stage.Velocity, key), s.intensity);
-    }
-    const push = n.step >= start ? -0.025 * (n.step - start + n.sub) * sd : 0;
-    const human = microTiming(n) + drift(c.seed, c.bar * STEPS + n.step) + 0.003 * tri(c.seed, c.bar, Stage.Timing, key) + push;
+    const absStep = c.bar * STEPS + n.step;
+    const push =
+      n.step >= start ? (endPush * (n.step - start + Math.max(0, n.sub))) / (STEPS - start - 1)
+      : n.step < 2 ? (carry * (2 - n.step)) / 3
+      : 0;
+    const human =
+      microTiming(n) + drift(c.seed, absStep) + voiceDrift(c.seed, n.voice, absStep) + 0.003 * tri(c.seed, c.bar, Stage.Timing, keyOf(n)) + push;
     const swing = n.step % 2 === 1 ? (s.swing * sd) / 3 : 0;
     return {
       step: n.step,
@@ -238,7 +269,7 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
       open: n.open,
       ghost: n.ghost,
       offset: clamp(human, -MAX_OFFSET, MAX_OFFSET) + swing + n.sub * sd,
-      velocity: clamp(velocity, 0.05, 1),
+      velocity: clamp(velocityOf(n), 0.05, 1),
     };
   });
   return hits.sort((a, b) => a.step - b.step || a.offset - b.offset);

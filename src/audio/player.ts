@@ -1,9 +1,9 @@
 import { due, isFillBar, manualFillBar, retime, type Clock } from '../engine/clock';
-import { renderBar, type Hit } from '../engine/groove';
+import { fillStart, renderBar, type Hit } from '../engine/groove';
 import { toSettings, type AppState } from '../state';
 import { createKit, type Kit } from './kit';
 
-const LOOKAHEAD = 0.1;
+const LOOKAHEAD = 0.15;
 const TICK = 'setInterval(() => postMessage(0), 25)';
 
 export interface Frame {
@@ -30,6 +30,7 @@ export function createPlayer(onInterrupt: () => void): Player {
   let manualBar: number | null = null;
   let renders = new Map<number, Hit[]>();
   let queue: { time: number; bar: number; step: number }[] = [];
+  let tickUrl: string | null = null;
 
   const isFill = (bar: number) => !!state && isFillBar(bar, state.fillEvery, manualBar === bar);
 
@@ -92,19 +93,24 @@ export function createPlayer(onInterrupt: () => void): Player {
       session = ctx.createGain();
       session.connect(kit!.input);
       clock = { bar: 0, barStart: ctx.currentTime + 0.05, nextStep: 0 };
-      worker = new Worker(URL.createObjectURL(new Blob([TICK], { type: 'text/javascript' })));
+      tickUrl ??= URL.createObjectURL(new Blob([TICK], { type: 'text/javascript' }));
+      worker = new Worker(tickUrl);
       worker.onmessage = tick;
       tick();
     },
     stop,
     update(s) {
+      const current = clock && state && isFill(clock.bar) && clock.nextStep > fillStart(state.seed, clock.bar, state.intensity / 100)
+        ? renders.get(clock.bar)
+        : undefined;
       if (clock && state && s.bpm !== state.bpm) clock = retime(clock, state.bpm, s.bpm);
       state = s;
-      renders = new Map();
+      renders = new Map(current && clock ? [[clock.bar, current]] : []);
       kit?.setIntensity(s.intensity / 100);
     },
     requestFill() {
       if (!clock || !state) return null;
+      if (manualBar !== null && manualBar >= clock.bar) return manualBar;
       manualBar = manualFillBar(clock, state.seed, state.intensity / 100);
       renders.delete(manualBar);
       renders.delete(manualBar + 1);
@@ -118,7 +124,7 @@ export function createPlayer(onInterrupt: () => void): Player {
       if (i < 0) return null;
       queue = queue.slice(i);
       const { bar, step } = queue[0]!;
-      return { bar, step, hits: renders.get(bar) ?? [] };
+      return { bar, step, hits: barHits(bar) };
     },
   };
 }

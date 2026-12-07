@@ -1,4 +1,4 @@
-import { INSTRUMENTS, STEPS, type Cell, type Pattern, type Settings } from './engine/groove';
+import { INSTRUMENTS, maxCell, STEPS, type Cell, type Instrument, type Pattern, type Settings } from './engine/groove';
 import { PRESETS } from './engine/presets';
 
 export interface AppState {
@@ -30,20 +30,20 @@ export const DEFAULT_STATE: AppState = {
   intensity: 60,
   ghost: 45,
   fillEvery: 8,
-  seed: 412,
+  seed: first.take,
 };
 
 const isInt = (x: unknown, lo: number, hi: number): x is number =>
   typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi;
 
-const isRow = (x: unknown): x is Cell[] =>
-  Array.isArray(x) && x.length === STEPS && x.every((c) => c === 0 || c === 1 || c === 2);
+const isRow = (x: unknown, max: Cell): x is Cell[] =>
+  Array.isArray(x) && x.length === STEPS && x.every((c) => isInt(c, 0, max));
 
 export function validate(x: unknown): AppState | null {
   if (typeof x !== 'object' || x === null) return null;
   const o = x as Record<string, unknown>;
   const p = o.pattern as Record<string, unknown> | null | undefined;
-  if (o.v !== 1 || typeof p !== 'object' || p === null || !INSTRUMENTS.every((i) => isRow(p[i]))) return null;
+  if (o.v !== 1 || typeof p !== 'object' || p === null || !INSTRUMENTS.every((i) => isRow(p[i], maxCell(i)))) return null;
   if (!isInt(o.bpm, 60, 140) || !isInt(o.swing, 0, 100) || !isInt(o.intensity, 0, 100) || !isInt(o.ghost, 0, 100)) return null;
   if (!FILL_EVERY.includes(o.fillEvery as 0) || !isInt(o.seed, 0, 0xffff)) return null;
   return {
@@ -146,3 +146,36 @@ export function loadPrefs(): Prefs {
   return { freeze: p?.freeze === true };
 }
 export const savePrefs = (p: Prefs) => write(PREFS_KEY, p);
+
+type Feel = Pick<AppState, 'bpm' | 'swing' | 'intensity' | 'ghost' | 'fillEvery' | 'seed'>;
+
+export type Action =
+  | { type: 'set'; patch: Partial<Feel> }
+  | { type: 'cycle'; inst: Instrument; step: number }
+  | { type: 'preset'; id: string }
+  | { type: 'load'; state: AppState; persist: boolean };
+
+export interface Store {
+  state: AppState;
+  persist: boolean;
+}
+
+export const initStore = (state: AppState): Store => ({ state, persist: true });
+
+export function storeReducer({ state: s }: Store, a: Action): Store {
+  switch (a.type) {
+    case 'set':
+      return { state: { ...s, ...a.patch }, persist: true };
+    case 'cycle': {
+      const row = [...s.pattern[a.inst]];
+      row[a.step] = (((row[a.step] ?? 0) + 1) % (maxCell(a.inst) + 1)) as Cell;
+      return { state: { ...s, pattern: { ...s.pattern, [a.inst]: row } }, persist: true };
+    }
+    case 'preset': {
+      const p = PRESETS.find((x) => x.id === a.id);
+      return { state: p ? { ...s, pattern: p.pattern, bpm: p.bpm, swing: p.swing, seed: p.take } : s, persist: true };
+    }
+    case 'load':
+      return { state: a.state, persist: a.persist };
+  }
+}

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATE, decodeUrl, encodeUrl, migrate, validate, type AppState } from './state';
+import { DEFAULT_STATE, decodeUrl, encodeUrl, initStore, storeReducer, migrate, validate, type AppState } from './state';
+import { PRESETS } from './engine/presets';
 import type { Cell } from './engine/groove';
 
 const random = (r: () => number): AppState => {
-  const row = () => Array.from({ length: 16 }, () => Math.floor(r() * 3) as Cell);
+  const row = (max = 2) => Array.from({ length: 16 }, () => Math.floor(r() * (max + 1)) as Cell);
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
   return {
     v: 1,
-    pattern: { kick: row(), snare: row(), hihat: row() },
+    pattern: { kick: row(), snare: row(), hihat: row(3) },
     bpm: int(60, 140),
     swing: int(0, 100),
     intensity: int(0, 100),
@@ -78,11 +79,42 @@ describe('validate and migrate', () => {
     expect(bad({ pattern: { ...DEFAULT_STATE.pattern, kick: [1, 0] } })).toBeNull();
     expect(bad({ pattern: { ...DEFAULT_STATE.pattern, snare: Array(16).fill(3) } })).toBeNull();
     expect(bad({ pattern: { kick: DEFAULT_STATE.pattern.kick } })).toBeNull();
+    expect(bad({ pattern: { ...DEFAULT_STATE.pattern, kick: Array(16).fill(3) } })).toBeNull();
+    expect(bad({ pattern: { ...DEFAULT_STATE.pattern, hihat: Array(16).fill(3) } })).not.toBeNull();
     expect(bad({ bpm: 59 })).toBeNull();
     expect(bad({ bpm: 96.5 })).toBeNull();
     expect(bad({ swing: -1 })).toBeNull();
     expect(bad({ fillEvery: 2 })).toBeNull();
     expect(bad({ seed: 70000 })).toBeNull();
     expect(bad({})).toEqual(DEFAULT_STATE);
+  });
+});
+
+describe('store', () => {
+  it('a preset load sets pattern, tempo, swing and seed from its take', () => {
+    const st = storeReducer(initStore(DEFAULT_STATE), { type: 'preset', id: PRESETS[3]!.id });
+    expect(st.state.pattern).toEqual(PRESETS[3]!.pattern);
+    expect(st.state.bpm).toBe(PRESETS[3]!.bpm);
+    expect(st.state.seed).toBe(PRESETS[3]!.take);
+  });
+
+  it('cycles hihat through four states and others through three', () => {
+    let st = initStore({ ...DEFAULT_STATE, pattern: { kick: Array(16).fill(0), snare: Array(16).fill(0), hihat: Array(16).fill(0) } });
+    const seen = { kick: [] as number[], hihat: [] as number[] };
+    for (let i = 0; i < 4; i++) {
+      st = storeReducer(st, { type: 'cycle', inst: 'kick', step: 0 });
+      st = storeReducer(st, { type: 'cycle', inst: 'hihat', step: 0 });
+      seen.kick.push(st.state.pattern.kick[0]!);
+      seen.hihat.push(st.state.pattern.hihat[0]!);
+    }
+    expect(seen.kick).toEqual([1, 2, 0, 1]);
+    expect(seen.hihat).toEqual([1, 2, 3, 0]);
+  });
+
+  it('a loaded link is not persisted until the user edits it', () => {
+    const st = storeReducer(initStore(DEFAULT_STATE), { type: 'load', state: { ...DEFAULT_STATE, bpm: 120 }, persist: false });
+    expect(st.persist).toBe(false);
+    expect(storeReducer(st, { type: 'cycle', inst: 'kick', step: 1 }).persist).toBe(true);
+    expect(storeReducer(st, { type: 'set', patch: { bpm: 100 } }).persist).toBe(true);
   });
 });
