@@ -16,7 +16,8 @@ export interface Prefs {
   freeze: boolean;
 }
 
-const STORE_KEY = 'funky-drummer:state';
+const LEGACY_KEY = 'funky-drummer:state';
+const LIBRARY_KEY = 'funky-drummer:grooves';
 const PREFS_KEY = 'funky-drummer:prefs';
 const URL_BYTES = 21;
 const FILL_EVERY = [0, 4, 8] as const;
@@ -138,44 +139,136 @@ function write(key: string, value: unknown) {
   }
 }
 
-export const loadStored = () => migrate(read(STORE_KEY));
-export const saveStored = (s: AppState) => write(STORE_KEY, s);
-
 export function loadPrefs(): Prefs {
   const p = read(PREFS_KEY) as Partial<Prefs> | null;
   return { freeze: p?.freeze === true };
 }
 export const savePrefs = (p: Prefs) => write(PREFS_KEY, p);
 
+export interface Groove {
+  id: string;
+  name: string;
+  state: AppState;
+}
+
+export interface Library {
+  grooves: Groove[];
+  active: string | null;
+}
+
+const NAME_MAX = 32;
+const isGroove = (x: unknown): x is { id: string; name: string; state: unknown } => {
+  const g = x as Record<string, unknown> | null;
+  return typeof g === 'object' && g !== null && typeof g.id === 'string' && g.id.length > 0 && g.id.length <= 64
+    && typeof g.name === 'string' && g.name.trim().length > 0;
+};
+
+export function parseLibrary(raw: unknown, legacy: unknown): Library {
+  const lib = raw as { v?: unknown; grooves?: unknown; active?: unknown } | null;
+  if (typeof lib === 'object' && lib !== null && lib.v === 1 && Array.isArray(lib.grooves)) {
+    const seen = new Set<string>();
+    const grooves: Groove[] = [];
+    for (const g of lib.grooves) {
+      const state = isGroove(g) ? migrate(g.state) : null;
+      if (!isGroove(g) || !state || seen.has(g.id)) continue;
+      seen.add(g.id);
+      grooves.push({ id: g.id, name: g.name.trim().slice(0, NAME_MAX), state });
+    }
+    const active = grooves.some((g) => g.id === lib.active) ? (lib.active as string) : null;
+    return { grooves, active };
+  }
+  const old = migrate(legacy);
+  return old ? { grooves: [{ id: 'mine', name: 'My groove', state: old }], active: 'mine' } : { grooves: [], active: null };
+}
+
+export const loadLibrary = () => parseLibrary(read(LIBRARY_KEY), read(LEGACY_KEY));
+export const saveLibrary = (l: Library) => write(LIBRARY_KEY, { v: 1, ...l });
+
 type Feel = Pick<AppState, 'bpm' | 'swing' | 'intensity' | 'ghost' | 'fillEvery' | 'seed'>;
 
 export type Action =
-  | { type: 'set'; patch: Partial<Feel> }
-  | { type: 'cycle'; inst: Instrument; step: number }
+  | { type: 'init'; library: Library }
+  | { type: 'set'; patch: Partial<Feel>; newId: string }
+  | { type: 'cycle'; inst: Instrument; step: number; newId: string }
   | { type: 'preset'; id: string }
-  | { type: 'load'; state: AppState; persist: boolean };
+  | { type: 'select'; id: string }
+  | { type: 'add'; newId: string }
+  | { type: 'rename'; id: string; name: string }
+  | { type: 'delete'; id: string }
+  | { type: 'restore'; groove: Groove; index: number; active: boolean }
+  | { type: 'link'; state: AppState; newId: string };
 
-export interface Store {
+export interface Store extends Library {
   state: AppState;
-  persist: boolean;
+  switches: number;
 }
 
-export const initStore = (state: AppState): Store => ({ state, persist: true });
+export const initStore = (state: AppState): Store => ({ state, grooves: [], active: null, switches: 0 });
 
-export function storeReducer({ state: s }: Store, a: Action): Store {
+const sameGroove = (a: AppState, b: AppState) => encodeUrl(a) === encodeUrl(b);
+
+export function uniqueName(base: string, grooves: Groove[]): string {
+  const names = new Set(grooves.map((g) => g.name));
+  if (!names.has(base)) return base;
+  let n = 2;
+  while (names.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
+}
+
+const presetName = (s: AppState) =>
+  PRESETS.find((p) => p.bpm === s.bpm && p.swing === s.swing && JSON.stringify(p.pattern) === JSON.stringify(s.pattern))?.name;
+
+function commit(st: Store, state: AppState, newId: string): Store {
+  if (st.active) return { ...st, state, grooves: st.grooves.map((g) => (g.id === st.active ? { ...g, state } : g)) };
+  const groove = { id: newId, name: uniqueName(presetName(st.state) ?? 'Groove', st.grooves), state };
+  return { ...st, state, grooves: [...st.grooves, groove], active: newId };
+}
+
+const switchTo = (st: Store, state: AppState, active: string | null): Store => ({ ...st, state, active, switches: st.switches + 1 });
+
+export function storeReducer(st: Store, a: Action): Store {
+  const s = st.state;
   switch (a.type) {
+    case 'init': {
+      const g = a.library.grooves.find((x) => x.id === a.library.active);
+      return switchTo({ ...st, grooves: a.library.grooves }, g?.state ?? s, g ? g.id : null);
+    }
     case 'set':
-      return { state: { ...s, ...a.patch }, persist: true };
+      return commit(st, { ...s, ...a.patch }, a.newId);
     case 'cycle': {
       const row = [...s.pattern[a.inst]];
       row[a.step] = (((row[a.step] ?? 0) + 1) % (maxCell(a.inst) + 1)) as Cell;
-      return { state: { ...s, pattern: { ...s.pattern, [a.inst]: row } }, persist: true };
+      return commit(st, { ...s, pattern: { ...s.pattern, [a.inst]: row } }, a.newId);
     }
     case 'preset': {
       const p = PRESETS.find((x) => x.id === a.id);
-      return { state: p ? { ...s, pattern: p.pattern, bpm: p.bpm, swing: p.swing, seed: p.take } : s, persist: true };
+      return p ? switchTo(st, { ...s, pattern: p.pattern, bpm: p.bpm, swing: p.swing, seed: p.take }, null) : st;
     }
-    case 'load':
-      return { state: a.state, persist: a.persist };
+    case 'select': {
+      const g = st.grooves.find((x) => x.id === a.id);
+      return g && g.id !== st.active ? switchTo(st, g.state, g.id) : st;
+    }
+    case 'add': {
+      const base = st.grooves.find((g) => g.id === st.active)?.name ?? presetName(s) ?? 'Groove';
+      return { ...st, grooves: [...st.grooves, { id: a.newId, name: uniqueName(base, st.grooves), state: s }], active: a.newId };
+    }
+    case 'rename': {
+      const name = a.name.trim().slice(0, NAME_MAX);
+      return name ? { ...st, grooves: st.grooves.map((g) => (g.id === a.id ? { ...g, name } : g)) } : st;
+    }
+    case 'delete':
+      return { ...st, grooves: st.grooves.filter((g) => g.id !== a.id), active: st.active === a.id ? null : st.active };
+    case 'restore': {
+      if (st.grooves.some((g) => g.id === a.groove.id)) return st;
+      const grooves = [...st.grooves];
+      grooves.splice(Math.min(a.index, grooves.length), 0, a.groove);
+      return a.active ? switchTo({ ...st, grooves }, a.groove.state, a.groove.id) : { ...st, grooves };
+    }
+    case 'link': {
+      const same = st.grooves.find((g) => sameGroove(g.state, a.state));
+      if (same) return same.id === st.active ? st : switchTo(st, same.state, same.id);
+      const groove = { id: a.newId, name: uniqueName('Shared', st.grooves), state: a.state };
+      return switchTo({ ...st, grooves: [...st.grooves, groove] }, a.state, a.newId);
+    }
   }
 }

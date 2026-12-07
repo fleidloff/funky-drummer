@@ -1,5 +1,5 @@
-import { due, isFillBar, manualFillBar, retime, type Clock } from '../engine/clock';
-import { fillStart, renderBar, type Hit } from '../engine/groove';
+import { due, isFillBar, manualFillBar, retime, stepTime, type Clock } from '../engine/clock';
+import { fillStart, renderBar, STEPS, type Hit } from '../engine/groove';
 import { toSettings, type AppState } from '../state';
 import { createKit, type Kit } from './kit';
 
@@ -16,6 +16,7 @@ export interface Player {
   start(state: AppState): void;
   stop(): void;
   update(state: AppState): void;
+  queue(state: AppState): void;
   requestFill(): number | null;
   frame(): Frame | null;
 }
@@ -31,6 +32,7 @@ export function createPlayer(onInterrupt: () => void): Player {
   let renders = new Map<number, Hit[]>();
   let queue: { time: number; bar: number; step: number }[] = [];
   let tickUrl: string | null = null;
+  let pending: AppState | null = null;
 
   const isFill = (bar: number) => !!state && isFillBar(bar, state.fillEvery, manualBar === bar);
 
@@ -47,7 +49,15 @@ export function createPlayer(onInterrupt: () => void): Player {
   function tick() {
     if (!ctx || !kit || !session || !clock || !state) return;
     const now = ctx.currentTime;
-    const res = due(clock, state.bpm, now, now + LOOKAHEAD);
+    if (pending && clock.nextStep === 0) {
+      clock = retime(clock, state.bpm, pending.bpm);
+      state = pending;
+      pending = null;
+      renders = new Map();
+      kit.setIntensity(state.intensity / 100);
+    }
+    const horizon = pending ? Math.min(now + LOOKAHEAD, stepTime(clock, state.bpm, STEPS)) : now + LOOKAHEAD;
+    const res = due(clock, state.bpm, now, horizon);
     clock = res.clock;
     for (const { bar, step, time } of res.steps) {
       for (const hit of barHits(bar)) if (hit.step === step) kit.play(session, hit, Math.max(time + hit.offset, now));
@@ -67,6 +77,7 @@ export function createPlayer(onInterrupt: () => void): Player {
     session = null;
     clock = null;
     manualBar = null;
+    pending = null;
     renders = new Map();
     queue = [];
     kit?.resetChoke();
@@ -100,6 +111,10 @@ export function createPlayer(onInterrupt: () => void): Player {
     },
     stop,
     update(s) {
+      if (pending) {
+        pending = s;
+        return;
+      }
       const current = clock && state && isFill(clock.bar) && clock.nextStep > fillStart(state.seed, clock.bar, state.intensity / 100)
         ? renders.get(clock.bar)
         : undefined;
@@ -107,6 +122,10 @@ export function createPlayer(onInterrupt: () => void): Player {
       state = s;
       renders = new Map(current && clock ? [[clock.bar, current]] : []);
       kit?.setIntensity(s.intensity / 100);
+    },
+    queue(s) {
+      if (clock) pending = s;
+      else state = s;
     },
     requestFill() {
       if (!clock || !state) return null;

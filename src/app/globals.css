@@ -98,6 +98,20 @@ h1 { margin: 0; font: 400 clamp(30px, 5vw, 52px)/1 var(--hand); letter-spacing: 
 .spine input:checked + label small { color: var(--marker); }
 .spine input:focus-visible + label { outline: 3px solid var(--focus); outline-offset: 3px; }
 .preset-select { display: none; }
+.mine { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; overflow-x: auto; padding: 6px 2px; scrollbar-width: thin; }
+.chip-wrap { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.chip, .chip-edit {
+  flex: 0 0 auto; min-height: 44px; padding: 6px 14px 2px; cursor: pointer;
+  background: var(--tape); color: var(--marker); border: 0; font: 400 20px/1 var(--hand);
+  clip-path: polygon(2% 8%, 6% 0, 50% 4%, 96% 0, 100% 12%, 98% 55%, 100% 92%, 94% 100%, 50% 96%, 4% 100%, 0 80%, 2% 45%);
+}
+.chip[aria-pressed="true"] { box-shadow: inset 0 -4px 0 var(--lamp-on); }
+.chip.add { width: 44px; padding: 4px 0 0; font-size: 26px; background: transparent; color: var(--ink); border: 1.5px dashed var(--ink-soft); clip-path: none; }
+.chip:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--focus); }
+.chip-edit { width: 12em; cursor: text; clip-path: none; outline: 3px solid var(--focus); }
+.chip-tool { width: 36px; min-height: 44px; border: 0; background: transparent; color: var(--ink-soft); font: 400 20px/1 var(--type); cursor: pointer; }
+.chip-tool:hover { color: var(--ink); }
+.toast { display: flex; align-items: center; gap: 12px; font: 400 18px/1 var(--hand); color: var(--ink); }
 .shelf { display: flex; align-items: end; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 .spines-set { flex: 1 1 auto; }
 .take { display: flex; align-items: center; gap: 10px; padding-bottom: 4px; }
@@ -233,6 +247,9 @@ h1 { margin: 0; font: 400 clamp(30px, 5vw, 52px)/1 var(--hand); letter-spacing: 
   .shelf { gap: 12px; }
   .preset-select { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; flex: 1 1 100%; }
   .take { padding: 0; }
+  .mine { flex-wrap: nowrap; }
+  .chip, .chip-edit { font-size: 18px; min-height: 40px; }
+  .toast { position: fixed; left: 10px; right: 10px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 3; justify-content: space-between; padding: 8px 12px; background: var(--plate); border: 1.5px solid var(--cap-border); box-shadow: 0 4px 0 var(--cap-edge); }
   .preset-select select {
     min-height: 44px; padding: 0 10px; font: 700 15px/1 var(--type);
     background: var(--tape); color: var(--marker); border: 1.5px solid var(--cap-border); border-radius: 3px;

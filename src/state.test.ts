@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATE, decodeUrl, encodeUrl, initStore, storeReducer, migrate, validate, type AppState } from './state';
+import { DEFAULT_STATE, decodeUrl, encodeUrl, initStore, parseLibrary, storeReducer, type Store, migrate, validate, type AppState } from './state';
 import { PRESETS } from './engine/presets';
 import type { Cell } from './engine/groove';
 
@@ -90,31 +90,114 @@ describe('validate and migrate', () => {
   });
 });
 
+describe('groove library storage', () => {
+  const groove = (id: string, state: unknown = DEFAULT_STATE, name = id) => ({ id, name, state });
+
+  it('migrates the old single-groove key into the first own groove', () => {
+    const lib = parseLibrary(null, { ...DEFAULT_STATE, bpm: 111 });
+    expect(lib.grooves).toHaveLength(1);
+    expect(lib.grooves[0]!.state.bpm).toBe(111);
+    expect(lib.active).toBe(lib.grooves[0]!.id);
+  });
+
+  it('survives garbage and missing storage', () => {
+    for (const raw of [null, undefined, 'x', 42, [], {}, { v: 2, grooves: [] }, { v: 1, grooves: 'no' }]) {
+      expect(parseLibrary(raw, null)).toEqual({ grooves: [], active: null });
+      expect(parseLibrary(raw, { v: 9 })).toEqual({ grooves: [], active: null });
+    }
+  });
+
+  it('drops only invalid entries and an unknown active id', () => {
+    const raw = {
+      v: 1,
+      active: 'gone',
+      grooves: [
+        groove('a'),
+        groove('b', { ...DEFAULT_STATE, bpm: 300 }),
+        groove('', DEFAULT_STATE, 'no id'),
+        groove('c', DEFAULT_STATE, '   '),
+        null,
+        groove('a', DEFAULT_STATE, 'duplicate'),
+        groove('d', { ...DEFAULT_STATE, ghost: 10 }, '  Late  '),
+      ],
+    };
+    const lib = parseLibrary(raw, { ...DEFAULT_STATE, bpm: 70 });
+    expect(lib.grooves.map((g) => [g.id, g.name])).toEqual([['a', 'a'], ['d', 'Late']]);
+    expect(lib.active).toBeNull();
+    expect(parseLibrary({ ...raw, active: 'd' }, null).active).toBe('d');
+  });
+});
+
 describe('store', () => {
-  it('a preset load sets pattern, tempo, swing and seed from its take', () => {
-    const st = storeReducer(initStore(DEFAULT_STATE), { type: 'preset', id: PRESETS[3]!.id });
-    expect(st.state.pattern).toEqual(PRESETS[3]!.pattern);
-    expect(st.state.bpm).toBe(PRESETS[3]!.bpm);
+  const ids = (st: Store) => st.grooves.map((g) => g.id);
+
+  it('a preset is loaded unlinked; the first edit creates an own groove, later edits update it', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'preset', id: PRESETS[3]!.id });
+    expect(st.grooves).toHaveLength(0);
+    expect(st.active).toBeNull();
     expect(st.state.seed).toBe(PRESETS[3]!.take);
+    st = storeReducer(st, { type: 'cycle', inst: 'kick', step: 1, newId: 'n1' });
+    expect(ids(st)).toEqual(['n1']);
+    expect(st.grooves[0]!.name).toBe(PRESETS[3]!.name);
+    st = storeReducer(st, { type: 'set', patch: { bpm: 90 }, newId: 'n2' });
+    expect(ids(st)).toEqual(['n1']);
+    expect(st.grooves[0]!.state.bpm).toBe(90);
+  });
+
+  it('a preset click never overwrites the active own groove', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'mine' });
+    st = storeReducer(st, { type: 'cycle', inst: 'snare', step: 2, newId: 'x' });
+    const mine = st.grooves[0]!.state;
+    st = storeReducer(st, { type: 'preset', id: PRESETS[1]!.id });
+    st = storeReducer(st, { type: 'cycle', inst: 'kick', step: 3, newId: 'p1' });
+    expect(st.grooves.find((g) => g.id === 'mine')!.state).toEqual(mine);
+    expect(ids(st)).toEqual(['mine', 'p1']);
+  });
+
+  it('a share link opens as a new groove, or selects an identical one', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'mine' });
+    const shared = { ...DEFAULT_STATE, bpm: 123 };
+    st = storeReducer(st, { type: 'link', state: shared, newId: 'l1' });
+    expect(ids(st)).toEqual(['mine', 'l1']);
+    expect(st.active).toBe('l1');
+    st = storeReducer(st, { type: 'select', id: 'mine' });
+    st = storeReducer(st, { type: 'link', state: { ...shared }, newId: 'l2' });
+    expect(ids(st)).toEqual(['mine', 'l1']);
+    expect(st.active).toBe('l1');
+    expect(st.grooves[0]!.state).toEqual(DEFAULT_STATE);
+  });
+
+  it('delete and restore keep the groove and its place', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'a' });
+    st = storeReducer(st, { type: 'add', newId: 'b' });
+    const b = st.grooves[1]!;
+    st = storeReducer(st, { type: 'delete', id: 'b' });
+    expect(st.active).toBeNull();
+    st = storeReducer(st, { type: 'restore', groove: b, index: 1, active: true });
+    expect(ids(st)).toEqual(['a', 'b']);
+    expect(st.active).toBe('b');
+  });
+
+  it('rename trims, limits length and ignores empty names; new names stay unique', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'a' });
+    st = storeReducer(st, { type: 'add', newId: 'b' });
+    expect(st.grooves.map((g) => g.name)).toEqual(['Back Stairs', 'Back Stairs 2']);
+    st = storeReducer(st, { type: 'rename', id: 'a', name: '   ' });
+    expect(st.grooves[0]!.name).toBe('Back Stairs');
+    st = storeReducer(st, { type: 'rename', id: 'a', name: '  ' + 'x'.repeat(50) });
+    expect(st.grooves[0]!.name).toHaveLength(32);
   });
 
   it('cycles hihat through four states and others through three', () => {
     let st = initStore({ ...DEFAULT_STATE, pattern: { kick: Array(16).fill(0), snare: Array(16).fill(0), hihat: Array(16).fill(0) } });
     const seen = { kick: [] as number[], hihat: [] as number[] };
     for (let i = 0; i < 4; i++) {
-      st = storeReducer(st, { type: 'cycle', inst: 'kick', step: 0 });
-      st = storeReducer(st, { type: 'cycle', inst: 'hihat', step: 0 });
+      st = storeReducer(st, { type: 'cycle', inst: 'kick', step: 0, newId: 'g' });
+      st = storeReducer(st, { type: 'cycle', inst: 'hihat', step: 0, newId: 'g' });
       seen.kick.push(st.state.pattern.kick[0]!);
       seen.hihat.push(st.state.pattern.hihat[0]!);
     }
     expect(seen.kick).toEqual([1, 2, 0, 1]);
     expect(seen.hihat).toEqual([1, 2, 3, 0]);
-  });
-
-  it('a loaded link is not persisted until the user edits it', () => {
-    const st = storeReducer(initStore(DEFAULT_STATE), { type: 'load', state: { ...DEFAULT_STATE, bpm: 120 }, persist: false });
-    expect(st.persist).toBe(false);
-    expect(storeReducer(st, { type: 'cycle', inst: 'kick', step: 1 }).persist).toBe(true);
-    expect(storeReducer(st, { type: 'set', patch: { bpm: 100 } }).persist).toBe(true);
   });
 });
