@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funky Drummer · Kranich Taktgeber TG-16 (direction 3 mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --room: #8e918b;
+  --panel: #cfd1cc;
+  --panel-streak: #bfc2bc;
+  --panel-edge: #9a9d97;
+  --ink: #1b1c1a;
+  --ink-2: #44463f;
+  --engrave-hi: rgba(255,255,255,.55);
+  --band: #24477a;
+  --band-ink: #ffffff;
+  --cap-off: #5a5750;
+  --cap-rim: #1b1c1a;
+  --cap-lit: #ffd25a;
+  --cap-lit-core: #fff1bf;
+  --pip: #b3261e;
+  --run-off: #2c5a3e;
+  --run-lit: #5fd38a;
+  --led: #ff3b2f;
+  --led-ghost: #3a0e0a;
+  --led-window: #160605;
+  --step-led-off: #6e2a24;
+  --key: #f1efe8;
+  --key-down: #d9d5c8;
+  --key-rim: #1b1c1a;
+  --focus: #0b3d91;
+  --fader-track: #2a2b28;
+  --fader-cap: #e7e8e4;
+  --screw: #a9aca6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --room: #0e0f10;
+    --panel: #1c1d1f;
+    --panel-streak: #232528;
+    --panel-edge: #34363a;
+    --ink: #ecebe6;
+    --ink-2: #a9a9a2;
+    --engrave-hi: rgba(0,0,0,.6);
+    --band: #3a6db0;
+    --band-ink: #ffffff;
+    --cap-off: #3d3e41;
+    --cap-rim: #8b8c88;
+    --cap-lit: #ffcf4d;
+    --cap-lit-core: #fff0c2;
+    --pip: #b3261e;
+    --run-off: #24432f;
+    --run-lit: #5fd38a;
+    --led-window: #0a0303;
+    --led-ghost: #2b0b08;
+    --step-led-off: #4a1a16;
+    --key: #2b2c2f;
+    --key-down: #1f2022;
+    --key-rim: #8b8c88;
+    --focus: #ffd25a;
+    --fader-track: #050505;
+    --fader-cap: #c9cbc7;
+    --screw: #45474b;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--room);
+  color: var(--ink);
+  font: 500 16px/1.4 "Barlow", system-ui, sans-serif;
+  min-height: 100vh;
+  padding: 32px 16px;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.machine {
+  position: relative;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 36px 32px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 1px, var(--panel-streak) 1px 2px, transparent 2px 3px),
+    var(--panel);
+}
+.screw {
+  position: absolute; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--screw); border: 1px solid var(--panel-edge);
+}
+.screw::before, .screw::after {
+  content: ""; position: absolute; left: 3px; right: 3px; top: 6px; height: 1.5px; background: var(--panel-edge);
+}
+.screw::after { transform: rotate(90deg); }
+.screw:nth-of-type(1) { top: 9px; left: 9px; transform: rotate(18deg); }
+.screw:nth-of-type(2) { top: 9px; right: 9px; transform: rotate(-31deg); }
+.screw:nth-of-type(3) { bottom: 9px; left: 9px; transform: rotate(52deg); }
+.screw:nth-of-type(4) { bottom: 9px; right: 9px; transform: rotate(7deg); }
+
+.engr {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-size: 13px;
+  color: var(--ink);
+  text-shadow: 0 1px 0 var(--engrave-hi);
+}
+.band {
+  display: inline-block;
+  background: var(--band);
+  color: var(--band-ink);
+  font-family: "Barlow Condensed", sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  padding: 3px 10px 2px;
+  margin: 0 0 12px;
+}
+
+/* ---------- head ---------- */
+.head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: end;
+  padding-bottom: 22px;
+  border-bottom: 2px solid var(--ink);
+}
+.maker { margin: 0; line-height: 1; }
+.maker .brand {
+  display: block;
+  font-family: "Barlow Condensed", sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: .5em;
+  color: var(--ink-2);
+}
+.maker .name {
+  display: block;
+  font-family: "Barlow Condensed", sans-serif;
+  font-weight: 700;
+  font-size: clamp(38px, 6vw, 60px);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+.maker .model {
+  display: inline-block;
+  margin-top: 8px;
+  border: 1.5px solid var(--ink);
+  padding: 2px 8px 1px;
+  font: 600 12px/1.2 "Barlow Condensed", sans-serif;
+  letter-spacing: .2em;
+  color: var(--ink);
+}
+
+.readout { display: flex; gap: 18px; align-items: flex-end; }
+.window {
+  background: var(--led-window);
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  padding: 10px 12px 8px;
+  display: flex; gap: 5px;
+}
+.window svg { width: 22px; height: 40px; display: block; }
+.seg { fill: var(--led-ghost); }
+.seg.on { fill: var(--led); }
+.readout figure { margin: 0; }
+.readout figcaption { margin-top: 6px; text-align: center; }
+.phrase { display: grid; grid-template-columns: repeat(8, 10px); gap: 5px; margin-top: 10px; }
+.phrase i { width: 10px; height: 10px; border-radius: 50%; background: var(--step-led-off); border: 1px solid var(--ink); }
+.phrase i.on { background: var(--led); }
+.phrase i.fill { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+
+/* ---------- transport ---------- */
+.deck {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 36px;
+  padding-top: 24px;
+}
+.transport { display: grid; gap: 14px; align-content: start; }
+.cap {
+  font: inherit;
+  cursor: pointer;
+  border: 2px solid var(--cap-rim);
+  border-radius: 4px;
+  -webkit-tap-highlight-color: transparent;
+}
+.run {
+  width: 100%;
+  aspect-ratio: 1.35;
+  background: var(--run-off);
+  color: #ffffff;
+  border-width: 3px;
+  display: grid; place-items: center; align-content: center; gap: 8px;
+  box-shadow: inset 0 -6px 0 rgba(0,0,0,.25);
+}
+.run[aria-pressed="true"] { background: var(--run-lit); color: #0d2416; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); transform: translateY(2px); }
+.run svg { width: 34px; height: 34px; }
+.run .lbl { font: 700 15px/1 "Barlow Condensed", sans-serif; letter-spacing: .24em; }
+.run .stop-glyph { display: none; }
+.run[aria-pressed="true"] .play-glyph { display: none; }
+.run[aria-pressed="true"] .stop-glyph { display: block; }
+
+.small-caps-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sq {
+  min-height: 64px;
+  background: var(--key);
+  color: var(--ink);
+  display: grid; place-items: center; align-content: center; gap: 2px;
+  box-shadow: inset 0 -4px 0 rgba(0,0,0,.18);
+  padding: 6px;
+}
+.sq .lbl { font: 700 14px/1 "Barlow Condensed", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+.sq kbd { font: 600 11px/1 "Barlow Condensed", sans-serif; letter-spacing: .1em; color: var(--ink-2); }
+.sq.fired { background: var(--cap-lit); color: #1b1c1a; transform: translateY(2px); box-shadow: inset 0 -1px 0 rgba(0,0,0,.18); }
+.sq.fired kbd { color: #1b1c1a; }
+
+/* ---------- step matrix ---------- */
+.matrix-wrap { min-width: 0; }
+.matrix { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+.half { display: grid; grid-template-columns: 64px repeat(8, 1fr); gap: 8px 6px; align-items: center; }
+.half + .half { grid-template-columns: repeat(8, 1fr); }
+.half + .half .voice, .half + .half .spacer { display: none; }
+.beatmark {
+  grid-column: span 4;
+  border-top: 2px solid var(--ink);
+  padding-top: 3px;
+  text-align: left;
+}
+.beatmark .engr { font-size: 15px; font-weight: 700; }
+.steplamps { display: contents; }
+.steplamp { justify-self: center; width: 10px; height: 10px; border-radius: 50%; background: var(--step-led-off); border: 1px solid var(--ink); }
+.steplamp.on { background: var(--led); }
+.voice { text-align: right; padding-right: 4px; }
+.cell {
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 32px;
+  background: var(--cap-off);
+  position: relative;
+  padding: 0;
+}
+.cell[data-state="1"], .cell[data-state="2"] { background: var(--cap-lit); }
+.cell[data-state="1"]::after, .cell[data-state="2"]::after {
+  content: ""; position: absolute; inset: 22%; background: var(--cap-lit-core);
+}
+.cell[data-state="2"]::before {
+  content: ""; position: absolute; top: -2px; right: -2px; z-index: 1;
+  border-style: solid; border-width: 0 14px 14px 0;
+  border-color: transparent var(--pip) transparent transparent;
+}
+.num { text-align: center; font-size: 12px; padding: 1px 0; }
+.num.now { background: var(--ink); color: var(--panel); text-shadow: none; }
+.spacer { display: block; }
+.legend { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 18px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend b { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--cap-rim); border-radius: 2px; position: relative; }
+.legend .l-off { background: var(--cap-off); }
+.legend .l-on { background: var(--cap-lit); }
+.legend .l-acc { background: var(--cap-lit); }
+.legend .l-acc::before { content: ""; position: absolute; top: -2px; right: -2px; border-style: solid; border-width: 0 8px 8px 0; border-color: transparent var(--pip) transparent transparent; }
+
+/* ---------- lower deck ---------- */
+.lower {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 0.55fr;
+  gap: 36px;
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 2px solid var(--ink);
+}
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; }
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 2px solid var(--key-rim); border-radius: 3px; overflow: hidden; }
+.keys.three { grid-template-columns: repeat(3, 1fr); }
+.key { position: relative; }
+.key input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.key span {
+  display: grid; align-content: end;
+  min-height: 74px;
+  padding: 8px 8px 9px;
+  background: var(--key);
+  border-right: 2px solid var(--key-rim);
+  border-bottom: 2px solid var(--key-rim);
+  box-shadow: inset 0 -8px 0 rgba(0,0,0,.12);
+  font: 700 13px/1.1 "Barlow Condensed", sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.key:nth-child(3n) span { border-right: 0; }
+.key:nth-last-child(-n+3) span { border-bottom: 0; }
+.key span small { display: block; font-weight: 500; letter-spacing: .08em; color: var(--ink-2); margin-top: 3px; text-transform: none; font-family: "Barlow", sans-serif; font-size: 12px; }
+.key input:checked + span {
+  background: var(--key-down);
+  box-shadow: inset 0 3px 0 rgba(0,0,0,.25), inset 0 -4px 0 var(--cap-lit);
+}
+.key input:checked + span::before {
+  content: "";
+  width: 12px; height: 4px; background: var(--ink); margin-bottom: 8px;
+}
+.key input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: -6px; }
+.keys.short .key span { min-height: 52px; align-content: center; text-align: center; }
+
+.faders { display: grid; gap: 16px; }
+.fader { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 12px; }
+.fader output { font: 700 15px/1 "Barlow Condensed", sans-serif; letter-spacing: .06em; text-align: right; color: var(--ink); }
+.fader .scale {
+  position: relative;
+  padding-bottom: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px calc(10% - .1px)) bottom / 100% 6px no-repeat;
+}
+input[type=range] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 32px; background: transparent; margin: 0; cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track { height: 6px; background: var(--fader-track); border-radius: 0; }
+input[type=range]::-moz-range-track { height: 6px; background: var(--fader-track); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 18px; height: 30px; margin-top: -12px;
+  background: linear-gradient(90deg, var(--fader-cap) 0 7px, var(--ink) 7px 11px, var(--fader-cap) 11px);
+  border: 2px solid var(--ink); border-radius: 2px;
+}
+input[type=range]::-moz-range-thumb {
+  width: 14px; height: 26px;
+  background: linear-gradient(90deg, var(--fader-cap) 0 5px, var(--ink) 5px 9px, var(--fader-cap) 9px);
+  border: 2px solid var(--ink); border-radius: 2px;
+}
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+input[type=range]:focus-visible { outline-offset: 0; }
+
+.plate {
+  margin-top: 26px;
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px;
+  color: var(--ink-2);
+}
+.plate .engr { color: var(--ink-2); font-size: 11px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cap, .key span { transition: transform 60ms linear, background-color 60ms linear; }
+}
+
+/* ---------- phone ---------- */
+@media (max-width: 760px) {
+  body { padding: 0; }
+  .machine { border-radius: 0; border-width: 0; padding: 22px 14px 26px; }
+  .screw { display: none; }
+  .head { grid-template-columns: 1fr; gap: 16px; }
+  .readout { justify-content: space-between; }
+  .window { padding: 8px 9px 6px; gap: 4px; }
+  .window svg { width: 18px; height: 33px; }
+  .deck { grid-template-columns: 1fr; gap: 24px; }
+  .transport { grid-template-columns: 1.3fr 1fr; align-items: stretch; }
+  .run { aspect-ratio: auto; min-height: 140px; }
+  .small-caps-row { grid-template-columns: 1fr; }
+  .matrix { grid-template-columns: 1fr; gap: 20px; }
+  .half, .half + .half { grid-template-columns: 46px repeat(8, 1fr); gap: 7px 5px; }
+  .half + .half .voice, .half + .half .spacer { display: block; }
+  .lower { grid-template-columns: 1fr; gap: 26px; }
+  .fader { grid-template-columns: 78px 1fr 46px; gap: 10px; }
+}
+</style>
+</head>
+<body>
+<main class="machine" aria-labelledby="title">
+  <span class="screw" aria-hidden="true"></span><span class="screw" aria-hidden="true"></span><span class="screw" aria-hidden="true"></span><span class="screw" aria-hidden="true"></span>
+
+  <header class="head">
+    <h1 class="maker" id="title">
+      <span class="brand">KRANICH · TAKTGEBER</span>
+      <span class="name">Funky Drummer</span>
+      <span class="model">TG-16 · 3 VOICES · 16 STEPS</span>
+    </h1>
+    <div class="readout">
+      <figure>
+        <div class="window" id="tempoWindow" aria-hidden="true"></div>
+        <figcaption class="engr">Tempo</figcaption>
+      </figure>
+      <figure>
+        <div class="window" id="barWindow" aria-hidden="true"></div>
+        <figcaption class="engr">Bar</figcaption>
+      </figure>
+      <figure aria-hidden="true">
+        <div class="phrase" id="phrase"></div>
+        <figcaption class="engr" style="text-align:left">Phrase · 8</figcaption>
+      </figure>
+      <p class="sr" id="status" role="status">Stopped. Bar 1 of 8.</p>
+    </div>
+  </header>
+
+  <section class="deck">
+    <div class="transport">
+      <button class="cap run" id="run" aria-pressed="false" aria-keyshortcuts="Space">
+        <svg class="play-glyph" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 4 L30 17 L8 30 Z" fill="currentColor"/></svg>
+        <svg class="stop-glyph" viewBox="0 0 34 34" aria-hidden="true"><rect x="6" y="6" width="22" height="22" fill="currentColor"/></svg>
+        <span class="lbl" id="runLbl">START</span>
+      </button>
+      <div class="small-caps-row">
+        <button class="cap sq" id="fill" aria-keyshortcuts="F">
+          <span class="lbl">Fill</span><kbd aria-hidden="true">KEY F</kbd>
+        </button>
+        <button class="cap sq" id="share">
+          <span class="lbl">Copy link</span><kbd aria-hidden="true">SHARE</kbd>
+        </button>
+      </div>
+    </div>
+
+    <div class="matrix-wrap">
+      <h2 class="band">Pattern · tap a cap: off, on, accent</h2>
+      <div class="matrix" id="matrix" role="group" aria-label="Step pattern, 3 voices by 16 steps"></div>
+      <div class="legend engr" aria-hidden="true">
+        <span><b class="l-off"></b>Off</span>
+        <span><b class="l-on"></b>On</span>
+        <span><b class="l-acc"></b>Accent</span>
+        <span><i class="steplamp on" style="display:inline-block"></i>Playhead</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="lower">
+    <fieldset>
+      <legend class="band">Rhythm select</legend>
+      <div class="keys" role="radiogroup" aria-label="Preset">
+        <label class="key"><input type="radio" name="preset" value="stockroom" checked><span>Stockroom<small>96 · straight</small></span></label>
+        <label class="key"><input type="radio" name="preset" value="tinroof"><span>Tin Roof<small>104 · light swing</small></span></label>
+        <label class="key"><input type="radio" name="preset" value="sidedoor"><span>Side Door<small>88 · ghosty</small></span></label>
+        <label class="key"><input type="radio" name="preset" value="lateshift"><span>Late Shift<small>112 · busy hats</small></span></label>
+        <label class="key"><input type="radio" name="preset" value="pawnshop"><span>Pawnshop<small>92 · heavy one</small></span></label>
+        <label class="key"><input type="radio" name="preset" value="busdepot"><span>Bus Depot<small>120 · open hat</small></span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="band">Feel</legend>
+      <div class="faders">
+        <div class="fader">
+          <label class="engr" for="tempo">Tempo</label>
+          <div class="scale"><input type="range" id="tempo" min="60" max="140" value="96" aria-valuetext="96 BPM"></div>
+          <output for="tempo" id="tempoOut">96</output>
+        </div>
+        <div class="fader">
+          <label class="engr" for="intensity">Intensity</label>
+          <div class="scale"><input type="range" id="intensity" min="0" max="10" value="6"></div>
+          <output for="intensity">6</output>
+        </div>
+        <div class="fader">
+          <label class="engr" for="swing">Swing</label>
+          <div class="scale"><input type="range" id="swing" min="50" max="75" value="57" aria-valuetext="57 percent"></div>
+          <output for="swing">57%</output>
+        </div>
+        <div class="fader">
+          <label class="engr" for="ghost">Ghost notes</label>
+          <div class="scale"><input type="range" id="ghost" min="0" max="10" value="4"></div>
+          <output for="ghost">4</output>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend class="band">Fill every</legend>
+      <div class="keys short three" role="radiogroup" aria-label="Fill frequency">
+        <label class="key"><input type="radio" name="fillfreq" value="0"><span>Off</span></label>
+        <label class="key"><input type="radio" name="fillfreq" value="4"><span>4 bars</span></label>
+        <label class="key"><input type="radio" name="fillfreq" value="8" checked><span>8 bars</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <footer class="plate">
+    <span class="engr">Ser. no. 0417-B · 220 V / 117 V</span>
+    <span class="engr">Space = start/stop · F = fill</span>
+  </footer>
+</main>
+
+<script>
+const SEG = { a:[2.5,0.5,7,2], b:[10,2.5,2,7.5], c:[10,12,2,7.5], d:[2.5,19.5,7,2], e:[0,12,2,7.5], f:[0,2.5,2,7.5], g:[2.5,10,7,2] };
+const DIGITS = { 0:"abcdef", 1:"bc", 2:"abged", 3:"abgcd", 4:"fgbc", 5:"afgcd", 6:"afgedc", 7:"abc", 8:"abcdefg", 9:"abcfgd", " ":"" };
+function digitSvg(ch) {
+  const lit = DIGITS[ch] || "";
+  const rects = Object.entries(SEG).map(([k,[x,y,w,h]]) =>
+    `<rect class="seg${lit.includes(k) ? " on" : ""}" x="${x}" y="${y}" width="${w}" height="${h}" rx=".6"/>`).join("");
+  return `<svg viewBox="-1 0 14 22"><g transform="skewX(-6)">${rects}</g></svg>`;
+}
+function show(el, text) { el.innerHTML = [...text].map(digitSvg).join(""); }
+
+const VOICES = [
+  { name: "Kick",  steps: "2.......1.1..1.." },
+  { name: "Snare", steps: "....2..1.1..2..1" },
+  { name: "Hi-hat",steps: "2121212121212121" }
+];
+const matrix = document.getElementById("matrix");
+const lamps = [], nums = [];
+for (let h = 0; h < 2; h++) {
+  const half = document.createElement("div");
+  half.className = "half";
+  half.insertAdjacentHTML("beforeend", `<span class="spacer"></span>`);
+  for (let b = 0; b < 2; b++) half.insertAdjacentHTML("beforeend", `<div class="beatmark" aria-hidden="true"><span class="engr">${h * 2 + b + 1}</span></div>`);
+  half.insertAdjacentHTML("beforeend", `<span class="spacer"></span>`);
+  for (let s = 0; s < 8; s++) {
+    const l = document.createElement("i"); l.className = "steplamp"; l.setAttribute("aria-hidden", "true");
+    half.append(l); lamps.push(l);
+  }
+  VOICES.forEach(v => {
+    half.insertAdjacentHTML("beforeend", `<span class="voice engr" aria-hidden="true">${v.name}</span>`);
+    for (let s = 0; s < 8; s++) {
+      const i = h * 8 + s;
+      const c = document.createElement("button");
+      c.className = "cap cell";
+      c.dataset.state = v.steps[i] === "." ? "0" : v.steps[i];
+      label(c, v.name, i);
+      c.addEventListener("click", () => { c.dataset.state = (+c.dataset.state + 1) % 3; label(c, v.name, i); });
+      half.append(c);
+    }
+  });
+  half.insertAdjacentHTML("beforeend", `<span class="spacer"></span>`);
+  for (let s = 0; s < 8; s++) {
+    const n = document.createElement("span"); n.className = "num engr"; n.textContent = h * 8 + s + 1; n.setAttribute("aria-hidden", "true");
+    half.append(n); nums.push(n);
+  }
+  matrix.append(half);
+}
+function label(c, voice, i) {
+  const st = ["off", "on", "accent"][c.dataset.state];
+  c.setAttribute("aria-label", `${voice}, beat ${Math.floor(i / 4) + 1}, step ${i + 1}: ${st}`);
+}
+
+const phrase = document.getElementById("phrase");
+for (let i = 0; i < 8; i++) phrase.insertAdjacentHTML("beforeend", `<i${i === 7 ? ' class="fill"' : ""}></i>`);
+const phraseLamps = [...phrase.children];
+
+const tempo = document.getElementById("tempo");
+const tempoWin = document.getElementById("tempoWindow");
+const barWin = document.getElementById("barWindow");
+const status = document.getElementById("status");
+let step = 0, bar = 1, timer = null;
+
+function paint() {
+  lamps.forEach((l, i) => l.classList.toggle("on", i === step));
+  nums.forEach((n, i) => n.classList.toggle("now", i === step));
+  phraseLamps.forEach((l, i) => l.classList.toggle("on", i === (bar - 1) % 8));
+  show(barWin, String(bar).padStart(2, " "));
+}
+function tick() {
+  step = (step + 1) % 16;
+  if (step === 0) {
+    bar = bar % 99 + 1;
+    if ((bar - 1) % 8 === 0) status.textContent = `Phrase start, bar ${bar}.`;
+  }
+  paint();
+}
+function interval() { return 60000 / tempo.value / 4; }
+const run = document.getElementById("run");
+function toggle() {
+  const on = run.getAttribute("aria-pressed") !== "true";
+  run.setAttribute("aria-pressed", on);
+  document.getElementById("runLbl").textContent = on ? "STOP" : "START";
+  clearInterval(timer);
+  if (on) timer = setInterval(tick, interval());
+  status.textContent = on ? `Playing at ${tempo.value} BPM.` : "Stopped.";
+}
+run.addEventListener("click", toggle);
+
+tempo.addEventListener("input", () => {
+  show(tempoWin, tempo.value.padStart(3, " "));
+  document.getElementById("tempoOut").textContent = tempo.value;
+  tempo.setAttribute("aria-valuetext", `${tempo.value} BPM`);
+  if (timer) { clearInterval(timer); timer = setInterval(tick, interval()); }
+});
+document.querySelectorAll(".fader input:not(#tempo)").forEach(r => r.addEventListener("input", () => {
+  const pct = r.id === "swing";
+  r.closest(".fader").querySelector("output").textContent = r.value + (pct ? "%" : "");
+  if (pct) r.setAttribute("aria-valuetext", `${r.value} percent`);
+}));
+
+const fill = document.getElementById("fill");
+function fire() {
+  fill.classList.add("fired");
+  status.textContent = "Fill queued for the next bar.";
+  setTimeout(() => fill.classList.remove("fired"), 600);
+}
+fill.addEventListener("click", fire);
+document.getElementById("share").addEventListener("click", () => { status.textContent = "Link copied."; });
+
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, button, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  if (e.key === "f" || e.key === "F") fire();
+});
+
+show(tempoWin, " 96");
+step = 4; bar = 3; paint();
+</script>
+</body>
+</html>

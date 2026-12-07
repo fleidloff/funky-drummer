@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funky Drummer — direction 2: the poster</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Big+Shoulders+Stencil+Display:wght@800&family=Big+Shoulders+Text:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --stock: #F3E74B;
+  --ink: #1A0B33;
+  --ink-soft: #3E2463;
+  --hot: #A3004F;
+  --over: #00A6C8;
+  --blend: multiply;
+  --fountain: linear-gradient(90deg, #A3004F 0%, #B8200C 34%, #5A1FA8 68%, #005E6E 100%);
+  --dots: color-mix(in srgb, var(--ink) 30%, transparent);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --stock: #140A22;
+    --ink: #F3E74B;
+    --ink-soft: #E7D8FF;
+    --hot: #FF5FA2;
+    --over: #3EE0D0;
+    --blend: screen;
+    --fountain: linear-gradient(90deg, #FF5FA2 0%, #FF8A1F 34%, #F3E74B 68%, #3EE0D0 100%);
+    --dots: color-mix(in srgb, var(--ink) 34%, transparent);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --stock: #140A22;
+  --ink: #F3E74B;
+  --ink-soft: #E7D8FF;
+  --hot: #FF5FA2;
+  --over: #3EE0D0;
+  --blend: screen;
+  --fountain: linear-gradient(90deg, #FF5FA2 0%, #FF8A1F 34%, #F3E74B 68%, #3EE0D0 100%);
+  --dots: color-mix(in srgb, var(--ink) 34%, transparent);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--stock); }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--stock);
+  font: 500 1.0625rem/1.35 "Big Shoulders Text", "Arial Narrow", system-ui, sans-serif;
+  letter-spacing: .01em;
+}
+
+.ink-bg { background: var(--fountain) fixed; }
+.ink-text {
+  background: var(--fountain) fixed;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 9px var(--stock);
+}
+
+.sheet {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: clamp(14px, 3vw, 40px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  grid-template-areas:
+    "title  act"
+    "matrix matrix"
+    "bill   check"
+    "stub   stub";
+  gap: clamp(20px, 3vw, 36px) clamp(20px, 4vw, 48px);
+}
+
+/* ---------- title ---------- */
+.title { grid-area: title; position: relative; container-type: inline-size; isolation: isolate; }
+.kicker {
+  margin: 0 0 .4rem;
+  font: 800 clamp(.95rem, 2.2cqi, 1.35rem)/1 "Big Shoulders Text", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  color: var(--hot);
+}
+.stack { position: relative; z-index: 1; margin: 0; font-family: "Big Shoulders Display", Impact, sans-serif; font-weight: 900; line-height: .78; text-transform: uppercase; }
+.stack span { position: relative; display: block; }
+.stack .l1 { font-size: 40cqi; letter-spacing: -.01em; }
+.stack .l2 { font-size: 27cqi; letter-spacing: -.015em; margin-top: .02em; }
+.stack span::after {
+  content: attr(data-text);
+  content: attr(data-text) / "";
+  position: absolute; inset: 0;
+  color: var(--over);
+  mix-blend-mode: var(--blend);
+  transform: translate(.035em, -.022em);
+  z-index: -1;
+}
+.title.jolt .stack span::after { animation: drift 180ms steps(2) 1; }
+@keyframes drift { 50% { transform: translate(.06em, .01em); } }
+.halftone { position: absolute; z-index: -2; right: -2%; top: 8%; width: 58%; height: 92%; pointer-events: none; }
+.halftone circle { fill: var(--hot); }
+
+/* ---------- act: transport + tempo + counter ---------- */
+.act { grid-area: act; display: flex; flex-direction: column; gap: 14px; justify-content: flex-end; }
+.live {
+  margin: 0;
+  display: flex; align-items: baseline; gap: .35em; flex-wrap: wrap;
+  font: 800 1.35rem/1 "Big Shoulders Text", sans-serif; text-transform: uppercase; letter-spacing: .08em;
+}
+.live output { font: 800 clamp(4.5rem, 9vw, 7.25rem)/.8 "Big Shoulders Stencil Display", Impact, sans-serif; letter-spacing: -.02em; }
+.transport {
+  appearance: none; border: 0; cursor: pointer; width: 100%;
+  min-height: clamp(96px, 13vw, 150px);
+  padding: 0 .2em;
+  font: 900 clamp(4.4rem, 10vw, 8.4rem)/1 "Big Shoulders Display", Impact, sans-serif;
+  text-transform: uppercase; letter-spacing: .02em;
+  color: var(--stock);
+  position: relative; isolation: isolate;
+  box-shadow: 7px 6px 0 var(--over);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.transport .glyph { width: .62em; height: .62em; background: currentColor; }
+.transport[aria-pressed="false"] .glyph { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.transport:active { transform: translate(3px, 3px); box-shadow: 4px 3px 0 var(--over); }
+.counter {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 14px;
+  border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
+  padding: 8px 0;
+  font: 700 1rem/1.1 "Big Shoulders Text", sans-serif; text-transform: uppercase; letter-spacing: .1em;
+}
+.counter b { font: 800 2rem/1 "Big Shoulders Stencil Display", sans-serif; letter-spacing: 0; }
+.pips { display: flex; gap: 6px; justify-self: end; }
+.pips i { width: 18px; height: 18px; border: 2px solid var(--ink); }
+.pips i.done { background: var(--ink); }
+.pips i.now { background: var(--fountain) fixed; border-color: var(--ink); }
+.pips i.fill { border-radius: 50%; }
+.counter .note { grid-column: 1 / -1; min-height: 1.1em; color: var(--hot); font-weight: 800; }
+
+/* ---------- matrix ---------- */
+.matrix { grid-area: matrix; border-top: 6px solid var(--ink); padding-top: 14px; }
+.section-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 12px;
+  font: 900 1.6rem/1 "Big Shoulders Display", sans-serif; text-transform: uppercase; letter-spacing: .04em;
+}
+.section-head small { font: 700 .95rem/1.2 "Big Shoulders Text", sans-serif; letter-spacing: .08em; color: var(--ink-soft); }
+.lane { display: grid; grid-template-columns: 5.2rem repeat(4, minmax(0, 1fr)); gap: 0 clamp(10px, 1.6vw, 22px); align-items: center; margin-bottom: 10px; }
+.lane .name { font: 900 1.45rem/1 "Big Shoulders Display", sans-serif; text-transform: uppercase; letter-spacing: .03em; }
+.beat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(4px, .6vw, 8px); }
+.count .beat span {
+  position: relative; text-align: center; height: 34px; display: grid; place-items: end center;
+  font: 800 .95rem/1 "Big Shoulders Text", sans-serif; color: var(--ink-soft);
+}
+.count .beat span:first-child { font: 900 1.7rem/1 "Big Shoulders Display", sans-serif; color: var(--ink); }
+.count .beat span.now { color: transparent; }
+.count .beat span.now::before, .count .beat span.now::after { content: ""; position: absolute; left: 50%; bottom: 2px; background: var(--ink); }
+.count .beat span.now::before { width: 26px; height: 2px; transform: translate(-50%, -12px); }
+.count .beat span.now::after { width: 2px; height: 26px; transform: translateX(-50%); }
+.count .beat span.now i { position: absolute; left: 50%; bottom: 7px; width: 16px; height: 16px; border: 2px solid var(--ink); border-radius: 50%; transform: translateX(-50%); }
+
+.cell {
+  appearance: none; cursor: pointer; padding: 0; margin: 0;
+  aspect-ratio: 1 / 1.15; width: 100%; min-height: 32px;
+  border: 2px solid var(--ink);
+  background: radial-gradient(circle, var(--dots) 1.3px, transparent 1.7px) 0 0 / 6px 6px;
+  position: relative;
+}
+.cell[data-state="1"], .cell[data-state="2"] { background: var(--fountain) fixed; }
+.cell[data-state="2"] { box-shadow: 5px -4px 0 var(--over); }
+.cell[data-state="2"]::before { content: ""; position: absolute; inset: 22% 22% auto auto; width: 26%; height: 26%; background: var(--stock); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.cell.ghost::after { content: ""; position: absolute; left: 50%; bottom: 14%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--ink); }
+.cell.now { outline: 3px solid var(--ink); outline-offset: 2px; }
+.cell.now[data-state="1"], .cell.now[data-state="2"] { animation: stamp 120ms ease-out; }
+@keyframes stamp { from { outline-offset: 9px; outline-color: var(--hot); } }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 12px 0 0 5.2rem; padding-left: clamp(10px, 1.6vw, 22px); font: 700 .95rem/1.2 "Big Shoulders Text", sans-serif; color: var(--ink-soft); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend .cell { width: 20px; min-height: 0; height: 22px; aspect-ratio: auto; pointer-events: none; }
+.legend .cell[data-state="2"] { box-shadow: 3px -3px 0 var(--over); }
+
+/* ---------- bill: presets ---------- */
+.bill { grid-area: bill; border-top: 6px solid var(--ink); padding-top: 14px; }
+.bill fieldset { border: 0; margin: 0; padding: 0; }
+.bill legend { padding: 0; }
+.acts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0; }
+.acts label { cursor: pointer; position: relative; display: inline-flex; align-items: center; }
+.acts input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.acts span {
+  display: inline-block; padding: 2px 10px 0;
+  font: 900 clamp(1.55rem, 3.2vw, 2.5rem)/1 "Big Shoulders Display", sans-serif; text-transform: uppercase;
+}
+.acts label:nth-child(3n+2) span { font-weight: 700; }
+.acts label:not(:last-child)::after { content: "✶"; font-size: 1rem; color: var(--hot); }
+.acts input:checked + span { background: var(--fountain) fixed; color: var(--stock); box-shadow: 4px 4px 0 var(--over); }
+.acts input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+.acts label:hover span { text-decoration: underline 3px; text-underline-offset: 4px; }
+
+/* ---------- sound check: controls ---------- */
+.check { grid-area: check; border-top: 6px solid var(--ink); padding-top: 14px; display: grid; gap: 14px; }
+.knob { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 2px 12px; }
+.knob label, .lbl { font: 800 1.05rem/1 "Big Shoulders Text", sans-serif; text-transform: uppercase; letter-spacing: .1em; }
+.knob output { font: 800 1.8rem/1 "Big Shoulders Stencil Display", sans-serif; }
+.knob input { grid-column: 1 / -1; }
+input[type="range"] {
+  appearance: none; -webkit-appearance: none; width: 100%; height: 34px; margin: 0; background: transparent; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 14px;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 10%) 0 0 / 100% 100%;
+}
+input[type="range"]::-moz-range-track {
+  height: 14px;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 50% / 100% 3px no-repeat,
+    repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 10%) 0 0 / 100% 100%;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 30px; height: 30px; margin-top: -8px; border-radius: 50%;
+  border: 3px solid var(--ink);
+  background:
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 2px 100% no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 100% 2px no-repeat,
+    var(--stock);
+  box-shadow: 3px -2px 0 var(--over);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 3px solid var(--ink);
+  background:
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 2px 100% no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 50% 50% / 100% 2px no-repeat,
+    var(--stock);
+  box-shadow: 3px -2px 0 var(--over);
+}
+.seg { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+.seg legend { float: left; padding: 0; }
+.seg .opts { display: flex; border: 3px solid var(--ink); }
+.seg label { position: relative; cursor: pointer; }
+.seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg span { display: block; min-width: 3.4rem; padding: 6px 10px 4px; text-align: center; font: 900 1.25rem/1 "Big Shoulders Display", sans-serif; text-transform: uppercase; }
+.seg label + label span { border-left: 3px solid var(--ink); }
+.seg input:checked + span { background: var(--ink); color: var(--stock); }
+.seg input:focus-visible + span { outline: 3px solid var(--hot); outline-offset: -7px; }
+
+/* ---------- stub: fill + share ---------- */
+.stub {
+  grid-area: stub;
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0;
+  border: 3px solid var(--ink);
+}
+.stub > * { padding: 14px 18px; }
+.stub > * + * { border-left: 3px dashed var(--ink); }
+.btn {
+  appearance: none; cursor: pointer; width: 100%; min-height: 64px;
+  border: 3px solid var(--ink); background: var(--stock); color: var(--ink);
+  font: 900 2rem/1 "Big Shoulders Display", sans-serif; text-transform: uppercase; letter-spacing: .04em;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px 4px;
+}
+.btn kbd { font: 800 1rem/1 "Big Shoulders Text", sans-serif; border: 2px solid currentColor; padding: 4px 7px 2px; }
+.btn.fill { background: var(--fountain) fixed; color: var(--stock); box-shadow: 5px 5px 0 var(--over); }
+.btn:active { transform: translate(2px, 2px); }
+.stub p { margin: 8px 0 0; font: 700 .95rem/1.25 "Big Shoulders Text", sans-serif; color: var(--ink-soft); }
+.proof { display: flex; flex-direction: column; justify-content: space-between; }
+.proof .btn { font-size: 1.25rem; min-height: 48px; }
+.fine { font: 700 .9rem/1.3 "Big Shoulders Text", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- phone ---------- */
+@media (max-width: 760px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "act" "matrix" "bill" "check" "stub";
+  }
+  .lane { grid-template-columns: 3.4rem repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin-bottom: 16px; }
+  .lane > :nth-child(4) { grid-column: 2; }
+  .lane .name { grid-row: span 2; font-size: 1.15rem; writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; }
+  .count { margin-bottom: 4px; }
+  .count .beat span { height: 28px; }
+  .legend { margin-left: 0; padding-left: 0; }
+  .stub { grid-template-columns: 1fr; }
+  .stub > * + * { border-left: 0; border-top: 3px dashed var(--ink); }
+  .live output { font-size: 5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title.jolt .stack span::after, .cell.now[data-state] { animation: none; }
+  .transport:active, .btn:active { transform: none; }
+}
+</style>
+</head>
+<body>
+<main class="sheet">
+
+  <header class="title" id="title">
+    <svg class="halftone" id="halftone" aria-hidden="true"></svg>
+    <p class="kicker">Plays until you tell it to stop</p>
+    <h1 class="stack">
+      <span class="l1 ink-text" data-text="Funky">Funky</span>
+      <span class="l2 ink-text" data-text="Drummer">Drummer</span>
+    </h1>
+  </header>
+
+  <section class="act" aria-label="Transport">
+    <p class="live">Live at <output id="bpmBig" for="tempo">96</output> BPM</p>
+    <button class="transport ink-bg" id="play" type="button" aria-pressed="false" aria-keyshortcuts="Space">
+      <span id="playWord">Play</span><span class="glyph" aria-hidden="true"></span>
+    </button>
+    <div class="counter" role="status" aria-live="polite" aria-atomic="true">
+      <span>Bar <b id="bar">1</b> of <span id="phraseLen">4</span></span>
+      <span class="pips" id="pips" aria-hidden="true"></span>
+      <span class="note" id="note">Phrase 1. Fill lands in bar 4.</span>
+    </div>
+  </section>
+
+  <section class="matrix" aria-labelledby="mxh">
+    <h2 class="section-head" id="mxh">The pattern <small>Tap a cell: off, hit, accent</small></h2>
+    <div class="lane count" aria-hidden="true" id="count"><span class="name"></span></div>
+    <div id="lanes"></div>
+    <div class="legend" aria-hidden="true">
+      <span><i class="cell" data-state="0"></i>Rest</span>
+      <span><i class="cell" data-state="1"></i>Hit</span>
+      <span><i class="cell" data-state="2"></i>Accent</span>
+      <span><i class="cell ghost" data-state="0"></i>Ghost note, played by the drummer</span>
+    </div>
+  </section>
+
+  <section class="bill" aria-labelledby="billh">
+    <fieldset>
+      <legend class="section-head" id="billh">Featuring <small>Pick a groove</small></legend>
+      <div class="acts">
+        <label><input type="radio" name="preset" value="laundromat" checked><span>Laundromat Strut</span></label>
+        <label><input type="radio" name="preset" value="third-shift"><span>Third Shift</span></label>
+        <label><input type="radio" name="preset" value="elevator"><span>Broken Elevator</span></label>
+        <label><input type="radio" name="preset" value="two-ghosts"><span>Two Ghosts</span></label>
+        <label><input type="radio" name="preset" value="sermon"><span>Parking Lot Sermon</span></label>
+        <label><input type="radio" name="preset" value="sweat"><span>Sweat Equity</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="check" aria-labelledby="chkh">
+    <h2 class="section-head" id="chkh">Sound check <small>The drummer's hands</small></h2>
+    <div class="knob">
+      <label for="tempo">Tempo</label><output id="tempoOut" for="tempo">96 BPM</output>
+      <input type="range" id="tempo" min="60" max="140" step="1" value="96">
+    </div>
+    <div class="knob">
+      <label for="intensity">Intensity</label><output id="intensityOut" for="intensity">62</output>
+      <input type="range" id="intensity" min="0" max="100" value="62">
+    </div>
+    <div class="knob">
+      <label for="swing">Swing</label><output id="swingOut" for="swing">54%</output>
+      <input type="range" id="swing" min="50" max="75" value="54">
+    </div>
+    <div class="knob">
+      <label for="ghosts">Ghost notes</label><output id="ghostsOut" for="ghosts">40</output>
+      <input type="range" id="ghosts" min="0" max="100" value="40">
+    </div>
+    <fieldset class="seg">
+      <legend class="lbl">Fill every</legend>
+      <div class="opts">
+        <label><input type="radio" name="fillfreq" value="0"><span>Off</span></label>
+        <label><input type="radio" name="fillfreq" value="4" checked><span>4 bars</span></label>
+        <label><input type="radio" name="fillfreq" value="8"><span>8 bars</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <footer class="stub">
+    <div>
+      <button class="btn fill" id="fill" type="button" aria-keyshortcuts="F">Fill it now <kbd aria-hidden="true">F</kbd></button>
+      <p>Space plays and stops. F throws a fill into the next bar.</p>
+    </div>
+    <div>
+      <button class="btn" id="share" type="button">Pass it on <span aria-hidden="true">↗</span></button>
+      <p id="shareNote" role="status">Copies a link with this pattern, tempo and feel.</p>
+    </div>
+    <div class="proof">
+      <span class="fine">Proof sheet for review</span>
+      <button class="btn" id="theme" type="button">Stock: follow system</button>
+    </div>
+  </footer>
+</main>
+
+<script>
+const lanesData = [
+  { name: "Kick",  steps: [2,0,0,0, 0,0,1,0, 0,0,1,0, 0,1,0,0], ghosts: [] },
+  { name: "Snare", steps: [0,0,0,0, 2,0,0,0, 0,0,0,0, 2,0,0,1], ghosts: [7, 9, 11] },
+  { name: "Hat",   steps: [2,1,1,1, 2,1,1,1, 2,1,1,1, 2,1,0,1], ghosts: [] }
+];
+const label = ["Rest", "Hit", "Accent"];
+const sub = ["", "e", "&", "a"];
+const lanesEl = document.getElementById("lanes");
+const countEl = document.getElementById("count");
+
+for (let b = 0; b < 4; b++) {
+  const g = document.createElement("div");
+  g.className = "beat";
+  for (let s = 0; s < 4; s++) {
+    const sp = document.createElement("span");
+    sp.innerHTML = (s === 0 ? b + 1 : sub[s]) + "<i></i>";
+    g.append(sp);
+  }
+  countEl.append(g);
+}
+
+lanesData.forEach(lane => {
+  const row = document.createElement("div");
+  row.className = "lane";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", lane.name + " steps");
+  row.innerHTML = `<span class="name" aria-hidden="true">${lane.name}</span>`;
+  for (let b = 0; b < 4; b++) {
+    const g = document.createElement("div");
+    g.className = "beat";
+    for (let s = 0; s < 4; s++) {
+      const i = b * 4 + s;
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "cell" + (lane.ghosts.includes(i) && !lane.steps[i] ? " ghost" : "");
+      c.dataset.step = i;
+      const set = v => {
+        c.dataset.state = v;
+        c.setAttribute("aria-label", `${lane.name}, beat ${b + 1}${s ? " " + sub[s] : ""}: ${label[v]}`);
+        c.setAttribute("aria-pressed", v ? "true" : "false");
+      };
+      set(lane.steps[i]);
+      c.addEventListener("click", () => set((+c.dataset.state + 1) % 3));
+      g.append(c);
+    }
+    row.append(g);
+  }
+  lanesEl.append(row);
+});
+
+const halftone = document.getElementById("halftone");
+halftone.setAttribute("viewBox", "0 0 300 200");
+halftone.setAttribute("preserveAspectRatio", "xMaxYMid slice");
+let dots = "";
+for (let y = 0; y <= 200; y += 10) {
+  for (let x = (y / 10) % 2 ? 5 : 0; x <= 300; x += 10) {
+    const r = Math.max(0, 4.6 * (x / 300) * (1 - Math.abs(y - 100) / 130));
+    if (r > .35) dots += `<circle cx="${x}" cy="${y}" r="${r.toFixed(2)}"/>`;
+  }
+}
+halftone.innerHTML = dots;
+
+const $ = id => document.getElementById(id);
+const play = $("play"), title = $("title");
+const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+let step = -1, bar = 1, phrase = 1, timer = null, fillNow = false;
+
+const phraseLen = () => {
+  const v = +document.querySelector('input[name="fillfreq"]:checked').value;
+  return v || 4;
+};
+const fillOn = () => +document.querySelector('input[name="fillfreq"]:checked').value > 0;
+
+function drawCounter() {
+  const n = phraseLen();
+  $("bar").textContent = bar;
+  $("phraseLen").textContent = n;
+  $("pips").innerHTML = Array.from({ length: n }, (_, i) => {
+    const cls = [i + 1 < bar ? "done" : i + 1 === bar ? "now" : "", (fillOn() && i === n - 1) ? "fill" : ""].join(" ");
+    return `<i class="${cls}"></i>`;
+  }).join("");
+  $("note").textContent = fillNow ? "Fill coming in the next bar."
+    : fillOn() ? `Phrase ${phrase}. Fill lands in bar ${n}.` : `Phrase ${phrase}. No fills.`;
+}
+
+function tick() {
+  const prev = step;
+  step = (step + 1) % 16;
+  if (step === 0) {
+    if (prev === 15) {
+      bar++;
+      fillNow = false;
+      if (bar > phraseLen()) { bar = 1; phrase++; }
+      drawCounter();
+    }
+    if (!reduce.matches) { title.classList.add("jolt"); setTimeout(() => title.classList.remove("jolt"), 200); }
+  }
+  document.querySelectorAll(".now").forEach(e => e.classList.remove("now"));
+  document.querySelectorAll(`.cell[data-step="${step}"]`).forEach(e => e.classList.add("now"));
+  countEl.querySelectorAll(".beat span")[step].classList.add("now");
+}
+
+const interval = () => 60000 / +$("tempo").value / 4;
+function start() { timer = setInterval(tick, interval()); }
+function stop() { clearInterval(timer); timer = null; }
+function toggle() {
+  const on = !timer;
+  on ? start() : stop();
+  play.setAttribute("aria-pressed", on);
+  $("playWord").textContent = on ? "Stop" : "Play";
+}
+play.addEventListener("click", toggle);
+
+[["tempo", v => v + " BPM"], ["intensity", v => v], ["swing", v => v + "%"], ["ghosts", v => v]].forEach(([id, fmt]) => {
+  $(id).addEventListener("input", e => {
+    $(id + "Out").textContent = fmt(e.target.value);
+    if (id === "tempo") {
+      $("bpmBig").textContent = e.target.value;
+      if (timer) { clearInterval(timer); timer = setInterval(tick, interval()); }
+    }
+  });
+});
+document.querySelectorAll('input[name="fillfreq"]').forEach(r => r.addEventListener("change", () => { if (bar > phraseLen()) bar = 1; drawCounter(); }));
+
+function fill() { fillNow = true; drawCounter(); }
+$("fill").addEventListener("click", fill);
+
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target;
+  const typing = t.matches("button, input[type=radio], textarea, input[type=text]");
+  if (e.code === "Space" && !typing) { e.preventDefault(); toggle(); }
+  if ((e.key === "f" || e.key === "F") && !t.matches("textarea, input[type=text]")) fill();
+});
+
+$("share").addEventListener("click", async () => {
+  const lanes = [...document.querySelectorAll("#lanes .lane")].map(l => [...l.querySelectorAll(".cell")].map(c => c.dataset.state).join("")).join("-");
+  const url = `${location.origin}${location.pathname}#p=${lanes}&bpm=${$("tempo").value}&sw=${$("swing").value}`;
+  try { await navigator.clipboard.writeText(url); $("shareNote").textContent = "Link copied. Paste it to a friend."; }
+  catch { $("shareNote").textContent = url; }
+});
+
+const modes = ["follow system", "day-glo", "blacklight"];
+let mode = 0;
+$("theme").addEventListener("click", () => {
+  mode = (mode + 1) % 3;
+  if (mode === 0) document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = mode === 1 ? "light" : "dark";
+  $("theme").textContent = "Stock: " + modes[mode];
+});
+
+drawCounter();
+tick();
+</script>
+</body>
+</html>

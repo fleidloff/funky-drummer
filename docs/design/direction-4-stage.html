@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Funky Drummer — direction 4: Stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,300..900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --fg: #0A0A0A;
+    --muted: #5C5C5C;
+    --line: #8A8A8A;
+    --spot: #C2004B;
+    --on-spot: #FFFFFF;
+    --spill: color-mix(in srgb, var(--spot) 14%, transparent);
+    --tape: #0A0A0A;
+    --on-tape: #FFFFFF;
+    --stage: #F0F0F0;
+    --w: 100;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0A0A0A;
+      --fg: #F2F2F2;
+      --muted: #9A9A9A;
+      --line: #6B6B6B;
+      --spot: #FF2D7A;
+      --on-spot: #0A0A0A;
+      --spill: color-mix(in srgb, var(--spot) 22%, transparent);
+      --tape: #F2F2F2;
+      --on-tape: #0A0A0A;
+      --stage: #141414;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "Anybody", system-ui, sans-serif;
+    font-variation-settings: "wdth" 88;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--spot); outline-offset: 3px; }
+  .play:focus-visible, .cell:focus-visible { outline-color: var(--fg); }
+
+  .wrap {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 24px 32px 48px;
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    grid-template-areas:
+      "title title"
+      "rig   list"
+      "grid  list"
+      "ctrl  list";
+    gap: 28px 48px;
+  }
+
+  .wrap > * { min-width: 0; }
+  /* ---------- Title: the marquee that dances ---------- */
+  h1 {
+    grid-area: title;
+    margin: 0;
+    font-weight: 900;
+    font-size: clamp(56px, 11vw, 156px);
+    line-height: .82;
+    letter-spacing: -.01em;
+    text-transform: uppercase;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 .18em;
+  }
+  h1 .word { display: inline-flex; }
+  h1 .l {
+    display: inline-block;
+    font-variation-settings: "wdth" var(--w);
+    transition: font-variation-settings 70ms linear, transform 70ms linear;
+    transform-origin: 50% 100%;
+  }
+  h1.kick .l { --w: 150; }
+  h1.snare .l:nth-child(odd) { transform: skewX(-10deg) translateY(-.04em); }
+  h1.snare .l:nth-child(even) { transform: skewX(8deg); }
+  h1 .word:last-child .l:first-child { color: var(--spot); }
+  .tagline {
+    grid-area: title;
+    align-self: end;
+    justify-self: end;
+    margin: 0 0 .5em;
+    font-size: 14px;
+    color: var(--muted);
+    max-width: 22ch;
+    text-align: right;
+  }
+
+  /* ---------- Transport rig ---------- */
+  .rig {
+    grid-area: rig;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 28px;
+  }
+  .play {
+    width: 168px; aspect-ratio: 1;
+    border-radius: 50%;
+    border: 0;
+    background: var(--spot);
+    color: var(--on-spot);
+    cursor: pointer;
+    display: grid; place-items: center;
+    position: relative;
+    font-weight: 900;
+    font-size: 22px;
+    font-variation-settings: "wdth" 130;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .play::before {
+    content: "";
+    position: absolute; inset: -14px;
+    border-radius: 50%;
+    border: 3px solid var(--spot);
+    transition: inset 90ms linear;
+  }
+  .play.downbeat::before { inset: -26px; }
+  .play[aria-pressed="false"] { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 4px var(--fg); }
+  .play[aria-pressed="false"]::before { border-color: var(--line); border-style: dashed; }
+  .play .glyph { display: block; width: 44px; height: 44px; margin: 0 auto 6px; }
+  .play .key { display: block; font-size: 12px; font-weight: 500; letter-spacing: .08em; font-variation-settings: "wdth" 88; }
+
+  .bars { display: grid; gap: 8px; }
+  .bars .count {
+    font-weight: 900; font-size: 40px; line-height: 1;
+    font-variation-settings: "wdth" 60;
+    font-feature-settings: "tnum";
+  }
+  .bars .count span { color: var(--muted); font-weight: 500; }
+  .strips { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-width: 340px; }
+  .strips i { height: 12px; border: 2px solid var(--line); }
+  .strips i.done { background: var(--tape); border-color: var(--tape); }
+  .strips i.now { background: var(--spot); border-color: var(--spot); }
+  .strips i.due { border-color: var(--spot); border-style: dashed; }
+  .bars small { color: var(--muted); font-size: 13px; }
+
+  .actions { display: grid; gap: 12px; justify-items: stretch; }
+  .fill {
+    min-width: 176px; padding: 18px 22px;
+    border: 4px solid var(--fg); background: var(--fg); color: var(--bg);
+    font-weight: 900; font-size: 26px; text-transform: uppercase;
+    font-variation-settings: "wdth" 140;
+    cursor: pointer; text-align: left;
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  }
+  .fill kbd, .key kbd { font: inherit; font-size: 12px; font-weight: 500; letter-spacing: .08em; font-variation-settings: "wdth" 88; }
+  .fill:active, .fill.thrown { background: var(--spot); border-color: var(--spot); color: var(--on-spot); }
+  .ghost-btn {
+    padding: 10px 14px; border: 2px solid var(--line); background: transparent;
+    font-size: 14px; cursor: pointer; text-align: left;
+  }
+  .ghost-btn:hover { border-color: var(--fg); }
+
+  /* ---------- The stage floor (step matrix) ---------- */
+  .floor { grid-area: grid; }
+  .floor h2, .ctrl h2, .setlist h2 {
+    font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    margin: 0 0 12px; color: var(--muted);
+  }
+  .halves { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  .half {
+    display: grid;
+    grid-template-columns: 54px repeat(4, 1fr) 4px repeat(4, 1fr);
+    gap: 6px;
+    align-items: center;
+  }
+  .half + .half { grid-template-columns: repeat(4, 1fr) 4px repeat(4, 1fr); }
+  .half + .half .lab { display: none; }
+  .count-row { display: contents; }
+  .count-row b {
+    font-size: 12px; font-weight: 700; color: var(--muted);
+    font-variation-settings: "wdth" 70; padding-bottom: 2px;
+    border-bottom: 2px solid transparent;
+  }
+  .count-row b.beat { color: var(--fg); border-bottom-color: var(--fg); }
+  .count-row b.the-one { color: var(--spot); border-bottom-color: var(--spot); }
+  .count-row b.lit { background: var(--spot); color: var(--on-spot); border-bottom-color: var(--spot); }
+  .lab { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .cell {
+    position: relative;
+    height: 44px; min-width: 24px;
+    border: 2px solid var(--line);
+    background: transparent;
+    padding: 0; cursor: pointer;
+  }
+  .cell[aria-pressed="true"] { background: var(--tape); border-color: var(--tape); }
+  .cell[data-acc="1"]::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 12px; height: 12px; margin: -6px 0 0 -6px;
+    background: var(--on-tape); transform: rotate(45deg);
+  }
+  .cell.col { background: var(--spill); border-color: var(--spot); }
+  .cell.col[aria-pressed="true"] { background: var(--spot); border-color: var(--spot); }
+  .cell.col[data-acc="1"]::after { background: var(--on-spot); }
+  .cell:hover { border-color: var(--fg); }
+
+  /* ---------- Controls ---------- */
+  .ctrl { grid-area: ctrl; }
+  .knobs { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 20px 28px; }
+  .knob label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 700; }
+  .knob output { font-weight: 900; font-size: 30px; font-variation-settings: "wdth" 60; font-feature-settings: "tnum"; line-height: 1; }
+  .knob output small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .knob .hint { font-size: 12px; color: var(--muted); display: block; margin-top: 4px; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 32px; background: transparent; margin: 6px 0 0; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(var(--fg), var(--fg)) 0/var(--p, 50%) 100% no-repeat, var(--line); }
+  input[type=range]::-moz-range-track { height: 4px; background: var(--line); }
+  input[type=range]::-moz-range-progress { height: 4px; background: var(--fg); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 30px; margin-top: -13px; background: var(--spot); border: 0; }
+  input[type=range]::-moz-range-thumb { width: 22px; height: 30px; background: var(--spot); border: 0; border-radius: 0; }
+  .seg { display: flex; margin-top: 10px; border: 2px solid var(--fg); }
+  .seg button {
+    flex: 1; min-height: 40px; border: 0; background: transparent; cursor: pointer;
+    font-weight: 700; font-size: 15px;
+  }
+  .seg button + button { border-left: 2px solid var(--fg); }
+  .seg button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  .fillfreq { grid-column: span 2; }
+  .fillfreq output { font-size: 18px; font-variation-settings: "wdth" 88; }
+
+  /* ---------- Setlist (presets) ---------- */
+  .setlist {
+    grid-area: list;
+    align-self: start;
+    background: var(--stage);
+    padding: 20px 20px 24px;
+    transform: rotate(-1.2deg);
+    border-top: 14px solid var(--tape);
+  }
+  .setlist ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .setlist li { counter-increment: s; }
+  .setlist button {
+    width: 100%; text-align: left; background: transparent; border: 0;
+    padding: 10px 4px; display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: baseline;
+    cursor: pointer; border-bottom: 1px solid var(--line);
+    font-size: 19px; font-weight: 800; font-variation-settings: "wdth" 76; text-transform: uppercase;
+  }
+  .setlist button::before { content: counter(s); font-size: 13px; color: var(--muted); font-weight: 600; }
+  .setlist button span { font-size: 12px; font-weight: 500; color: var(--muted); font-variation-settings: "wdth" 88; text-transform: none; }
+  .setlist button[aria-current="true"] { color: var(--spot); }
+  .setlist button[aria-current="true"]::before { content: "▶"; color: var(--spot); }
+  .setlist p { font-size: 12px; color: var(--muted); margin: 14px 0 0; }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Phone ---------- */
+  @media (max-width: 760px) {
+    .wrap {
+      padding: 16px 16px 40px;
+      grid-template-columns: 1fr;
+      grid-template-areas: "title" "rig" "grid" "list" "ctrl";
+      gap: 24px;
+    }
+    h1 { font-size: 64px; flex-direction: column; }
+    .tagline { display: none; }
+    .rig { grid-template-columns: auto 1fr; gap: 20px 20px; }
+    .play { width: 128px; font-size: 17px; margin: 14px; }
+    .play .glyph { width: 34px; height: 34px; }
+    .actions { grid-column: 1 / -1; grid-template-columns: 1fr auto; }
+    .fill { min-width: 0; font-size: 22px; }
+    .bars .count { font-size: 32px; }
+    .halves { grid-template-columns: 1fr; gap: 18px; }
+    .half, .half + .half { grid-template-columns: 46px repeat(4, 1fr) 2px repeat(4, 1fr); gap: 5px; }
+    .half + .half .lab { display: block; }
+    .half + .half .count-row > :first-child { display: block; }
+    .cell { height: 40px; }
+    .setlist { transform: none; }
+    .setlist ol { display: flex; overflow-x: auto; gap: 8px; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+    .setlist li { flex: 0 0 auto; scroll-snap-align: start; }
+    .setlist button { border: 2px solid var(--line); padding: 10px 12px; grid-template-columns: auto auto; white-space: nowrap; }
+    .setlist button span { display: none; }
+    .setlist button[aria-current="true"] { border-color: var(--spot); }
+    .knobs { grid-template-columns: 1fr 1fr; }
+    .knob.tempo, .fillfreq { grid-column: 1 / -1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    h1 .l, .play::before { transition: none; }
+    h1.kick .l { --w: 100; }
+    h1.snare .l:nth-child(n) { transform: none; }
+    .play.downbeat::before { inset: -14px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1 id="title" aria-label="Funky Drummer">
+    <span class="word" aria-hidden="true"><span class="l">F</span><span class="l">u</span><span class="l">n</span><span class="l">k</span><span class="l">y</span></span>
+    <span class="word" aria-hidden="true"><span class="l">D</span><span class="l">r</span><span class="l">u</span><span class="l">m</span><span class="l">m</span><span class="l">e</span><span class="l">r</span></span>
+  </h1>
+  <p class="tagline">One groove that never repeats exactly. Hit fill when the crowd needs it.</p>
+
+  <section class="rig" aria-label="Transport">
+    <button class="play" id="play" aria-pressed="true" aria-label="Stop">
+      <span>
+        <svg class="glyph" id="glyph" viewBox="0 0 44 44" aria-hidden="true"><rect x="8" y="8" width="28" height="28" fill="currentColor"/></svg>
+        <span id="playword">Stop</span>
+        <span class="key"><kbd>SPACE</kbd></span>
+      </span>
+    </button>
+
+    <div class="bars" aria-live="off">
+      <div class="count" id="count">Bar 3 <span>of 8</span></div>
+      <div class="strips" id="strips" aria-hidden="true">
+        <i class="done"></i><i class="done"></i><i class="now"></i><i class="due"></i><i></i><i></i><i></i><i class="due"></i>
+      </div>
+      <small id="fillnote">Next fill in bar 4 · 96 BPM · Hip Pocket</small>
+    </div>
+
+    <div class="actions">
+      <button class="fill" id="fill" aria-keyshortcuts="F">Fill <kbd>F</kbd></button>
+      <button class="ghost-btn" id="share">Copy share link</button>
+    </div>
+  </section>
+
+  <section class="floor" aria-labelledby="floor-h">
+    <h2 id="floor-h">Pattern · 16 steps</h2>
+    <div class="halves" id="halves"></div>
+  </section>
+
+  <section class="ctrl" aria-labelledby="ctrl-h">
+    <h2 id="ctrl-h">Feel</h2>
+    <div class="knobs">
+      <div class="knob tempo">
+        <label for="tempo">Tempo <output for="tempo" id="tempo-o">96 <small>BPM</small></output></label>
+        <input type="range" id="tempo" min="60" max="140" value="96" style="--p:45%">
+      </div>
+      <div class="knob">
+        <label for="int">Intensity <output for="int">7 <small>/10</small></output></label>
+        <input type="range" id="int" min="0" max="10" value="7" style="--p:70%">
+        <span class="hint">How hard the sticks land</span>
+      </div>
+      <div class="knob">
+        <label for="swing">Swing <output for="swing">58 <small>%</small></output></label>
+        <input type="range" id="swing" min="50" max="75" value="58" style="--p:32%">
+        <span class="hint">50 is straight</span>
+      </div>
+      <div class="knob">
+        <label for="ghost">Ghost notes <output for="ghost">4 <small>/10</small></output></label>
+        <input type="range" id="ghost" min="0" max="10" value="4" style="--p:40%">
+        <span class="hint">Quiet snare between hits</span>
+      </div>
+      <div class="knob fillfreq" role="group" aria-labelledby="ff-l">
+        <label id="ff-l">Automatic fill <output>every 4 bars</output></label>
+        <div class="seg">
+          <button aria-pressed="false">Off</button>
+          <button aria-pressed="true">Every 4</button>
+          <button aria-pressed="false">Every 8</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="setlist" aria-labelledby="set-h">
+    <h2 id="set-h">Tonight's setlist</h2>
+    <ol>
+      <li><button aria-current="true">Hip Pocket <span>96</span></button></li>
+      <li><button>Pressed Suit <span>104</span></button></li>
+      <li><button>Ghost Ladder <span>88</span></button></li>
+      <li><button>Third Encore <span>118</span></button></li>
+      <li><button>Sideman Strut <span>100</span></button></li>
+      <li><button>Hot Comb <span>112</span></button></li>
+      <li><button>Last Bus Home <span>76</span></button></li>
+    </ol>
+    <p>Picking a song keeps your feel settings.</p>
+  </aside>
+</main>
+
+<script>
+  const rows = [
+    ["Kick",  [2,0,1,0, 0,0,0,0, 0,0,1,0, 0,1,0,0]],
+    ["Snare", [0,0,0,0, 2,0,0,1, 0,1,0,0, 2,0,0,1]],
+    ["Hat",   [2,1,1,1, 2,1,1,1, 2,1,1,1, 2,1,1,1]],
+  ];
+  const words = ["ONE","e","&","a","TWO","e","&","a","THREE","e","&","a","FOUR","e","&","a"];
+  const halves = document.getElementById("halves");
+  const cols = Array.from({length:16}, () => []);
+  const heads = [];
+
+  for (const h of [0, 1]) {
+    const half = document.createElement("div");
+    half.className = "half";
+    const cr = document.createElement("div");
+    cr.className = "count-row"; cr.setAttribute("aria-hidden", "true");
+    cr.innerHTML = '<b class="lab"></b>';
+    for (let i = 0; i < 8; i++) {
+      const s = h * 8 + i, b = document.createElement("b");
+      b.textContent = words[s];
+      if (s % 4 === 0) b.className = s === 0 ? "the-one" : "beat";
+      if (i === 4) cr.appendChild(document.createElement("i"));
+      heads[s] = b; cr.appendChild(b);
+    }
+    half.appendChild(cr);
+    for (const [name, steps] of rows) {
+      const lab = document.createElement("span");
+      lab.className = "lab"; lab.textContent = name; half.appendChild(lab);
+      for (let i = 0; i < 8; i++) {
+        const s = h * 8 + i, v = steps[s], c = document.createElement("button");
+        if (i === 4) half.appendChild(document.createElement("i"));
+        c.className = "cell";
+        c.setAttribute("aria-pressed", v ? "true" : "false");
+        if (v === 2) c.dataset.acc = "1";
+        c.setAttribute("aria-label", `${name}, beat ${Math.floor(s/4)+1} step ${s%4+1}${v===2?", accent":""}`);
+        c.addEventListener("click", () => {
+          const on = c.getAttribute("aria-pressed") === "true", acc = c.dataset.acc === "1";
+          if (!on) { c.setAttribute("aria-pressed","true"); delete c.dataset.acc; }
+          else if (!acc) c.dataset.acc = "1";
+          else { c.setAttribute("aria-pressed","false"); delete c.dataset.acc; }
+          c.setAttribute("aria-label", `${name}, beat ${Math.floor(s/4)+1} step ${s%4+1}${c.dataset.acc?", accent":""}`);
+        });
+        cols[s].push({ c, name });
+        half.appendChild(c);
+      }
+    }
+    halves.appendChild(half);
+  }
+
+  const title = document.getElementById("title");
+  const play = document.getElementById("play");
+  const strips = [...document.querySelectorAll("#strips i")];
+  const count = document.getElementById("count");
+  const fillBtn = document.getElementById("fill");
+  let step = 0, bar = 2, timer = null;
+
+  function tick() {
+    cols.forEach(col => col.forEach(({c}) => c.classList.remove("col")));
+    heads.forEach(h => h.classList.remove("lit"));
+    cols[step].forEach(({c}) => c.classList.add("col"));
+    heads[step].classList.add("lit");
+    const hit = n => cols[step].some(({c, name}) => name === n && c.getAttribute("aria-pressed") === "true");
+    title.classList.toggle("kick", hit("Kick"));
+    title.classList.toggle("snare", hit("Snare"));
+    play.classList.toggle("downbeat", step === 0);
+    if (step === 0) {
+      bar = bar % 8 + 1;
+      count.innerHTML = `Bar ${bar} <span>of 8</span>`;
+      strips.forEach((s, i) => {
+        s.className = i < bar - 1 ? "done" : i === bar - 1 ? "now" : (i === 3 || i === 7) ? "due" : "";
+      });
+    }
+    step = (step + 1) % 16;
+  }
+  const ms = () => 60000 / document.getElementById("tempo").value / 4;
+  function start() { clearInterval(timer); tick(); timer = setInterval(tick, ms()); setPlay(true); }
+  function stop() { clearInterval(timer); timer = null; setPlay(false); title.className = ""; }
+  function setPlay(on) {
+    play.setAttribute("aria-pressed", on);
+    play.setAttribute("aria-label", on ? "Stop" : "Play");
+    document.getElementById("playword").textContent = on ? "Stop" : "Play";
+    document.getElementById("glyph").innerHTML = on
+      ? '<rect x="8" y="8" width="28" height="28" fill="currentColor"/>'
+      : '<path d="M12 6 L38 22 L12 38 Z" fill="currentColor"/>';
+  }
+  function throwFill() { fillBtn.classList.add("thrown"); setTimeout(() => fillBtn.classList.remove("thrown"), 400); }
+
+  play.addEventListener("click", () => timer ? stop() : start());
+  fillBtn.addEventListener("click", throwFill);
+  document.getElementById("share").addEventListener("click", e => { e.target.textContent = "Link copied"; });
+  document.addEventListener("keydown", e => {
+    if (e.target.matches("input, select, textarea")) return;
+    if (e.code === "Space" && !e.target.matches("button")) { e.preventDefault(); timer ? stop() : start(); }
+    if (e.key === "f" || e.key === "F") throwFill();
+  });
+  const tempo = document.getElementById("tempo");
+  tempo.addEventListener("input", () => {
+    document.getElementById("tempo-o").innerHTML = `${tempo.value} <small>BPM</small>`;
+    tempo.style.setProperty("--p", ((tempo.value - 60) / 80 * 100) + "%");
+    if (timer) start();
+  });
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    b.closest(".knob").querySelector("output").textContent = b.textContent === "Off" ? "off" : b.textContent.toLowerCase() + " bars";
+  }));
+  document.querySelectorAll(".setlist button").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll(".setlist button").forEach(x => x.removeAttribute("aria-current"));
+    b.setAttribute("aria-current", "true");
+  }));
+  start();
+</script>
+</body>
+</html>
