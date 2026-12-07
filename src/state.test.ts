@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATE, decodeUrl, encodeUrl, initStore, parseLibrary, storeReducer, type Store, migrate, validate, type AppState } from './state';
+import { DEFAULT_STATE, decodeUrl, encodeUrl, forkName, initStore, mergeGrooves, parseLibrary, storeReducer, type Groove, type Store, migrate, validate, type AppState } from './state';
 import { PRESETS } from './engine/presets';
 import type { Cell } from './engine/groove';
 
@@ -101,10 +101,15 @@ describe('groove library storage', () => {
   });
 
   it('survives garbage and missing storage', () => {
-    for (const raw of [null, undefined, 'x', 42, [], {}, { v: 2, grooves: [] }, { v: 1, grooves: 'no' }]) {
-      expect(parseLibrary(raw, null)).toEqual({ grooves: [], active: null });
-      expect(parseLibrary(raw, { v: 9 })).toEqual({ grooves: [], active: null });
+    for (const raw of [null, undefined, 'x', 42, [], {}, { v: 'x', grooves: [] }, { v: 1, grooves: 'no' }]) {
+      expect(parseLibrary(raw, null)).toEqual({ grooves: [], active: null, newer: false });
+      expect(parseLibrary(raw, { v: 9 })).toEqual({ grooves: [], active: null, newer: false });
     }
+  });
+
+  it('flags a library from a newer version instead of reading it', () => {
+    const lib = parseLibrary({ v: 2, grooves: [groove('a')], active: 'a' }, DEFAULT_STATE);
+    expect(lib).toEqual({ grooves: [], active: null, newer: true });
   });
 
   it('drops only invalid entries and an unknown active id', () => {
@@ -154,17 +159,53 @@ describe('store', () => {
     expect(ids(st)).toEqual(['mine', 'p1']);
   });
 
-  it('a share link opens as a new groove, or selects an identical one', () => {
-    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'mine' });
-    const shared = { ...DEFAULT_STATE, bpm: 123 };
-    st = storeReducer(st, { type: 'link', state: shared, newId: 'l1' });
+  it('a share link that equals a preset loads the preset unforked', () => {
+    const link = { ...DEFAULT_STATE, pattern: PRESETS[2]!.pattern, bpm: PRESETS[2]!.bpm, swing: PRESETS[2]!.swing, seed: PRESETS[2]!.take, ghost: 70 };
+    const st = storeReducer(storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'mine' }), { type: 'link', state: link, newId: 'l1' });
+    expect(ids(st)).toEqual(['mine']);
+    expect(st.active).toBeNull();
+    expect(st.state).toEqual(link);
+  });
+
+  it('a share link that equals an own groove selects it, preferring the active one', () => {
+    let st = storeReducer(initStore({ ...DEFAULT_STATE, bpm: 123 }), { type: 'add', newId: 'a' });
+    st = storeReducer(st, { type: 'add', newId: 'b' });
+    const link = st.state;
+    const same = storeReducer(st, { type: 'link', state: { ...link }, newId: 'l1' });
+    expect(same).toBe(st);
+    st = storeReducer(st, { type: 'preset', id: PRESETS[0]!.id });
+    st = storeReducer(st, { type: 'link', state: { ...link }, newId: 'l2' });
+    expect(ids(st)).toEqual(['a', 'b']);
+    expect(st.active).toBe('a');
+  });
+
+  it('any other share link opens as a new Shared groove', () => {
+    const st = storeReducer(storeReducer(initStore(DEFAULT_STATE), { type: 'add', newId: 'mine' }), {
+      type: 'link',
+      state: { ...DEFAULT_STATE, bpm: 131 },
+      newId: 'l1',
+    });
     expect(ids(st)).toEqual(['mine', 'l1']);
+    expect(st.grooves[1]!.name).toBe('Shared');
     expect(st.active).toBe('l1');
-    st = storeReducer(st, { type: 'select', id: 'mine' });
-    st = storeReducer(st, { type: 'link', state: { ...shared }, newId: 'l2' });
-    expect(ids(st)).toEqual(['mine', 'l1']);
-    expect(st.active).toBe('l1');
-    expect(st.grooves[0]!.state).toEqual(DEFAULT_STATE);
+  });
+
+  it('a reload without a hash restores the active groove and creates nothing', () => {
+    const grooves: Groove[] = [
+      { id: 'a', name: 'A', state: { ...DEFAULT_STATE, bpm: 70 } },
+      { id: 'b', name: 'B', state: { ...DEFAULT_STATE, bpm: 80 } },
+    ];
+    const st = storeReducer(initStore(DEFAULT_STATE), { type: 'init', library: { grooves, active: 'b' } });
+    expect(st.grooves).toEqual(grooves);
+    expect(st.active).toBe('b');
+    expect(st.state.bpm).toBe(80);
+    expect(st.dirty).toEqual([]);
+  });
+
+  it('names the fork before the first edit on a preset', () => {
+    const st = initStore(DEFAULT_STATE);
+    expect(forkName(st)).toBe(PRESETS[0]!.name);
+    expect(forkName(storeReducer(st, { type: 'add', newId: 'a' }))).toBeNull();
   });
 
   it('delete and restore keep the groove and its place', () => {
@@ -199,5 +240,36 @@ describe('store', () => {
     }
     expect(seen.kick).toEqual([1, 2, 0, 1]);
     expect(seen.hihat).toEqual([1, 2, 3, 0]);
+  });
+});
+
+describe('multi-tab merge', () => {
+  const g = (id: string, bpm: number, name = id): Groove => ({ id, name, state: { ...DEFAULT_STATE, bpm } });
+
+  it('takes the other tab for ids this tab did not change, keeps ours for ids we changed', () => {
+    const local = [g('a', 70), g('b', 71), g('mine', 72)];
+    const remote = [g('a', 90, 'A renamed'), g('b', 91), g('theirs', 92)];
+    const merged = mergeGrooves(local, ['b', 'mine'], remote);
+    expect(merged.map((x) => [x.id, x.name, x.state.bpm])).toEqual([
+      ['a', 'A renamed', 90],
+      ['b', 'b', 71],
+      ['theirs', 'theirs', 92],
+      ['mine', 'mine', 72],
+    ]);
+  });
+
+  it('respects deletes on both sides', () => {
+    const merged = mergeGrooves([g('a', 70), g('c', 72)], ['b'], [g('b', 71), g('c', 72)]);
+    expect(merged.map((x) => x.id)).toEqual(['c']);
+  });
+
+  it('switches state when the other tab edited our active groove', () => {
+    let st = storeReducer(initStore(DEFAULT_STATE), { type: 'init', library: { grooves: [g('a', 70)], active: 'a' } });
+    st = storeReducer(st, { type: 'saved' });
+    const merged = storeReducer(st, { type: 'merge', remote: { grooves: [g('a', 99), g('theirs', 100)], active: 'theirs' } });
+    expect(merged.state.bpm).toBe(99);
+    expect(merged.active).toBe('a');
+    expect(merged.grooves.map((x) => x.id)).toEqual(['a', 'theirs']);
+    expect(merged.switches).toBe(st.switches + 1);
   });
 });

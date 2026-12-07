@@ -77,6 +77,14 @@ describe('renderBar', () => {
     expect(Math.max(...diffs) - Math.min(...diffs)).toBeGreaterThan(0.004);
   });
 
+  it('keeps accented hits varied instead of clamping them to one value', () => {
+    for (const intensity of [0.5, 1]) {
+      const v = bars(50, { ...base, intensity }).flat().filter((h) => h.voice === 'kick' && h.step === 0).map((h) => h.velocity);
+      expect(new Set(v).size).toBeGreaterThan(40);
+      expect(Math.max(...v)).toBeLessThan(1);
+    }
+  });
+
   it('widens the dynamic range with intensity', () => {
     const spread = (i: number) => {
       const v = bars(30, { ...base, intensity: i }).flat().filter((h) => !h.ghost).map((h) => h.velocity);

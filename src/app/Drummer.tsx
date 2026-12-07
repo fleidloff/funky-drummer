@@ -10,13 +10,14 @@ import {
   encodeUrl,
   initStore,
   loadLibrary,
-  loadPrefs,
+  forkName,
+  LIBRARY_STORAGE_KEY,
+  parseLibrary,
   saveLibrary,
-  savePrefs,
   storeReducer,
   type AppState,
   type Groove,
-  type Prefs,
+  type Action,
 } from '../state';
 
 const ROW_NAME: Record<Instrument, string> = { kick: 'Kick', snare: 'Snare', hihat: 'Hat' };
@@ -25,6 +26,7 @@ const STATE_NAME = ['off', 'on', 'accent', 'open'];
 const NOTICE_MS = 4000;
 const UNDO_MS = 8000;
 const newId = () => Math.random().toString(36).slice(2, 10);
+const otherSeed = (current: number) => (current + 1 + Math.floor(Math.random() * 0xffff)) % 0x10000;
 
 const countLabel = (step: number) => (step % 4 === 0 ? String(step / 4 + 1) : '');
 const cellName = (inst: Instrument, step: number, cell: Cell) =>
@@ -43,7 +45,6 @@ export default function Drummer() {
   const [store, dispatch] = useReducer(storeReducer, DEFAULT_STATE, initStore);
   const state = store.state;
   const [loaded, setLoaded] = useState(false);
-  const [prefs, setPrefs] = useState<Prefs>({ freeze: false });
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState<Position | null>(null);
   const [fillBar, setFillBar] = useState<number | null>(null);
@@ -53,12 +54,15 @@ export default function Drummer() {
   const player = useRef<Player | null>(null);
   const cells = useRef<(HTMLButtonElement | null)[]>([]);
   const fillBarRef = useRef<number | null>(null);
-  const stateRef = useRef(state);
   const keys = useRef({ toggle: () => {}, fill: () => {} });
   const switches = useRef(0);
   const chipRow = useRef<HTMLDivElement | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleted, setDeleted] = useState<{ groove: Groove; index: number; active: boolean } | null>(null);
+  const [deleted, setDeleted] = useState<{ groove: Groove; index: number; active: boolean }[]>([]);
+  const canSave = useRef(true);
+  const saveFailed = useRef(false);
+  const flush = useRef(() => {});
+  const toast = useRef<HTMLDivElement | null>(null);
 
   const say = (text: string, onPhone = false) => {
     setMessage(text);
@@ -71,34 +75,52 @@ export default function Drummer() {
 
   useEffect(() => {
     const library = loadLibrary();
-    const fromLink = decodeUrl(location.hash);
+    canSave.current = !library.newer;
     dispatch({ type: 'init', library });
-    if (fromLink) dispatch({ type: 'link', state: fromLink, newId: newId() });
-    else if (location.hash.length > 1) {
-      // Reading the URL and localStorage must wait for mount to keep the static HTML and hydration in step.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      say(library.active ? 'Link was invalid. Loaded your last groove instead.' : 'Link was invalid. Loaded the default groove.', true);
-    }
-    setPrefs(loadPrefs());
-    setLoaded(true);
-    const onHash = () => {
-      if (location.hash === `#g=${encodeUrl(stateRef.current)}`) return;
-      const next = decodeUrl(location.hash);
-      if (next) {
-        dispatch({ type: 'link', state: next, newId: newId() });
+    // Reading the URL and localStorage must wait for mount to keep the static HTML and hydration in step.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (library.newer) say('Your grooves were saved by a newer version of this app. Changes here are not saved.', true);
+    const consumeHash = (first: boolean) => {
+      const hash = location.hash;
+      if (hash.length <= 1) return;
+      window.history.replaceState(null, '', location.pathname + location.search);
+      const shared = decodeUrl(hash);
+      if (shared) {
+        dispatch({ type: 'link', state: shared, newId: newId() });
         say('Opened the shared groove.', true);
-      } else if (location.hash.length > 1) {
-        window.history.replaceState(null, '', `#g=${encodeUrl(stateRef.current)}`);
-        say('Link was invalid. Kept the current groove.', true);
-      }
+      } else if (!first) say('Link was invalid. Kept the current groove.', true);
+      else say(library.active ? 'Link was invalid. Loaded your last groove.' : 'Link was invalid. Loaded the default groove.', true);
     };
+    consumeHash(true);
+    setLoaded(true);
+    const onHash = () => consumeHash(false);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== LIBRARY_STORAGE_KEY || e.newValue === null) return;
+      let raw: unknown = null;
+      try {
+        raw = JSON.parse(e.newValue);
+      } catch {
+        return;
+      }
+      const remote = parseLibrary(raw, null);
+      if (remote.newer) {
+        if (canSave.current) say('A newer version of this app saved your grooves. Changes here are not saved.', true);
+        canSave.current = false;
+      } else dispatch({ type: 'merge', remote });
+    };
+    const onHide = () => flush.current();
+    const onVisibility = () => document.visibilityState === 'hidden' && flush.current();
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
-
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
 
   useEffect(() => {
     if (!notice) return;
@@ -108,12 +130,18 @@ export default function Drummer() {
 
   useEffect(() => {
     if (!loaded) return;
-    const t = setTimeout(() => {
-      saveLibrary({ grooves: store.grooves, active: store.active });
-      window.history.replaceState(null, '', `#g=${encodeUrl(state)}`);
-    }, 300);
+    const save = () => {
+      if (!store.dirty.length || !canSave.current) return;
+      if (saveLibrary(store)) dispatch({ type: 'saved' });
+      else if (!saveFailed.current) {
+        saveFailed.current = true;
+        say('Could not save your grooves on this device. Private mode or full storage?', true);
+      }
+    };
+    flush.current = save;
+    const t = setTimeout(save, 300);
     return () => clearTimeout(t);
-  }, [state, store.grooves, store.active, loaded]);
+  }, [store, loaded]);
 
   useEffect(() => {
     if (store.switches !== switches.current) {
@@ -125,8 +153,12 @@ export default function Drummer() {
   }, [state, store.switches]);
 
   useEffect(() => {
-    if (!deleted) return;
-    const t = setTimeout(() => setDeleted(null), UNDO_MS);
+    if (!deleted.length) return;
+    const t = setTimeout(() => {
+      const hadFocus = toast.current?.contains(document.activeElement);
+      setDeleted([]);
+      if (hadFocus) requestAnimationFrame(() => chipRow.current?.querySelector<HTMLButtonElement>('button[tabindex="0"]')?.focus());
+    }, UNDO_MS);
     return () => clearTimeout(t);
   }, [deleted]);
 
@@ -139,7 +171,7 @@ export default function Drummer() {
       const f = player.current?.frame();
       if (f) {
         setPos((p) => {
-          const step = prefs.freeze ? -1 : f.step;
+          const step = f.step;
           if (p && p.bar === f.bar && p.step === step) return p;
           const now = f.hits.filter((h) => h.step === f.step);
           return {
@@ -158,7 +190,7 @@ export default function Drummer() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [playing, prefs.freeze]);
+  }, [playing]);
 
   function start() {
     try {
@@ -196,10 +228,8 @@ export default function Drummer() {
   }
 
   function newTake() {
-    let seed = state.seed;
-    while (seed === state.seed) seed = Math.floor(Math.random() * 0x10000);
-    dispatch({ type: 'set', patch: { seed }, newId: newId() });
-    say(`New take ${seed}.`);
+    const seed = otherSeed(state.seed);
+    edit({ type: 'set', patch: { seed }, newId: newId() }, `New take ${seed}. `);
   }
 
   function selectGroove(id: string) {
@@ -217,17 +247,26 @@ export default function Drummer() {
     const index = store.grooves.findIndex((g) => g.id === id);
     const groove = store.grooves[index];
     if (!groove) return;
-    setDeleted({ groove, index, active: store.active === id });
+    setDeleted((d) => [...d, { groove, index, active: store.active === id }]);
     dispatch({ type: 'delete', id });
     say(`Deleted ${groove.name}. Undo is next to the grooves.`, true);
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.toast button')?.focus());
   }
 
   function undoDelete() {
-    if (!deleted) return;
-    dispatch({ type: 'restore', ...deleted });
-    setDeleted(null);
-    say(`Restored ${deleted.groove.name}.`);
+    const last = deleted.at(-1);
+    if (!last) return;
+    dispatch({ type: 'restore', ...last });
+    setDeleted(deleted.slice(0, -1));
+    say(`Restored ${last.groove.name}.`);
+    requestAnimationFrame(() => chipRow.current?.querySelector<HTMLButtonElement>(`[data-id="${last.groove.id}"]`)?.focus());
+  }
+
+  function edit(action: Action, text = '') {
+    const fork = forkName(store);
+    dispatch(action);
+    if (fork) say(`${text}Saved as ${fork}.`);
+    else if (text) say(text);
   }
 
   function finishRename(id: string, name: string | null) {
@@ -256,19 +295,12 @@ export default function Drummer() {
 
   async function share() {
     const url = shareUrl(state);
-    window.history.replaceState(null, '', url);
     try {
       await navigator.clipboard.writeText(url);
       say('Link copied. Paste it to a friend.', true);
     } catch {
-      say('Could not copy. The link is in the address bar.', true);
+      window.prompt('Copy this link:', url);
     }
-  }
-
-  function setFreeze(freeze: boolean) {
-    const next = { ...prefs, freeze };
-    setPrefs(next);
-    savePrefs(next);
   }
 
   useEffect(() => {
@@ -295,9 +327,8 @@ export default function Drummer() {
   function cycle(r: number, step: number) {
     const inst = INSTRUMENTS[r]!;
     const next = (((state.pattern[inst][step] ?? 0) + 1) % (inst === 'hihat' ? 4 : 3)) as Cell;
-    dispatch({ type: 'cycle', inst, step, newId: newId() });
+    edit({ type: 'cycle', inst, step, newId: newId() }, `${cellName(inst, step, next)}. `);
     setActive([r, step]);
-    say(cellName(inst, step, next));
   }
 
   function onGridKey(e: KeyboardEvent) {
@@ -334,7 +365,7 @@ export default function Drummer() {
         max={max}
         value={state[id]}
         aria-valuetext={text}
-        onChange={(e) => dispatch({ type: 'set', patch: { [id]: Number(e.target.value) }, newId: newId() })}
+        onChange={(e) => edit({ type: 'set', patch: { [id]: Number(e.target.value) }, newId: newId() })}
       />
       <output htmlFor={id}>{out}</output>
       <label className="engrave" htmlFor={id}>{label}</label>
@@ -444,11 +475,11 @@ export default function Drummer() {
               </span>
             ),
           )}
-          <button type="button" className="chip add" tabIndex={chipStop === 'add' ? 0 : -1} aria-label="Save what plays now as a new groove" title="New groove" onClick={addGroove}>+</button>
+          <button type="button" className="chip add" tabIndex={chipStop === 'add' ? 0 : -1} aria-label="New groove" title="New groove" onClick={addGroove}>+</button>
         </div>
-        {deleted && (
-          <div className="toast">
-            Deleted {deleted.groove.name}
+        {deleted.length > 0 && (
+          <div className="toast" ref={toast}>
+            Deleted {deleted.at(-1)!.groove.name}
             <button type="button" className="small-key" onClick={undoDelete}>Undo</button>
           </div>
         )}
@@ -511,22 +542,17 @@ export default function Drummer() {
           <div className="keys">
             {([0, 4, 8] as const).map((n) => (
               <span key={n}>
-                <input type="radio" name="fill-every" id={`ff${n}`} checked={state.fillEvery === n} onChange={() => dispatch({ type: 'set', patch: { fillEvery: n }, newId: newId() })} />
+                <input type="radio" name="fill-every" id={`ff${n}`} checked={state.fillEvery === n} onChange={() => edit({ type: 'set', patch: { fillEvery: n }, newId: newId() })} />
                 <label htmlFor={`ff${n}`}>{n ? `${n} bars` : 'Off'}</label>
               </span>
             ))}
           </div>
-          <label className="freeze engrave">
-            <input type="checkbox" checked={prefs.freeze} onChange={(e) => setFreeze(e.target.checked)} /> Freeze playhead
-          </label>
         </fieldset>
 
         <div className="transport">
-          <button className="key stop" type="button" onClick={stop}>
-            <svg viewBox="0 0 30 30" aria-hidden="true"><rect x="7" y="7" width="16" height="16" /></svg>Stop
-          </button>
-          <button className="key play" type="button" aria-pressed={playing} aria-keyshortcuts="Space" title="Play / stop (Space)" onClick={toggle}>
-            <svg viewBox="0 0 30 30" aria-hidden="true"><path d="M8 5 L25 15 L8 25Z" /></svg>Play
+          <button className="key play" type="button" aria-label="Play" aria-pressed={playing} aria-keyshortcuts="Space" title="Play / stop (Space)" onClick={toggle}>
+            <svg viewBox="0 0 30 30" aria-hidden="true">{playing ? <rect x="7" y="7" width="16" height="16" /> : <path d="M8 5 L25 15 L8 25Z" />}</svg>
+            {playing ? 'Stop' : 'Play'}
           </button>
           <button className="key fill" type="button" data-armed={fillBar !== null} aria-keyshortcuts="F" title="Fill (F)" onClick={fill}>
             <svg viewBox="0 0 30 30" aria-hidden="true"><path d="M4 22h4v-6H4zm6 0h4V11h-4zm6 0h4V6h-4zm6 0h4V14h-4z" /></svg>Fill

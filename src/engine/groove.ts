@@ -203,7 +203,11 @@ function microTiming(n: Note): number {
   return 0;
 }
 
-export const mapIntensity = (v: number, intensity: number) => clamp(0.5 + (v - 0.5) * (0.6 + 0.8 * intensity), 0, 1);
+const expand = (v: number, intensity: number) => 0.5 + (v - 0.5) * (0.6 + 0.8 * intensity);
+
+const KNEE = 0.85;
+// Soft knee instead of a hard clamp, so loud hits keep their variation near full velocity.
+const limit = (v: number) => (v <= KNEE ? Math.max(0.05, v) : KNEE + (1 - KNEE) * Math.tanh((v - KNEE) / (1 - KNEE)));
 
 export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
   const sd = 60 / s.bpm / 4;
@@ -213,7 +217,7 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
   for (const inst of INSTRUMENTS) {
     pat[inst].forEach((cell, step) => {
       if (!cell) return;
-      if (cell === 2) notes.push(note(step, inst, 1, { accent: true }));
+      if (cell === 2) notes.push(note(step, inst, 0.9, { accent: true }));
       else notes.push(note(step, inst, inst === 'hihat' ? 0.85 : 0.78, { open: cell === 3 }));
     });
   }
@@ -226,14 +230,14 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
 
   const keyOf = (n: Note) => n.step * 16 + VOICE_ID[n.voice] * 2 + (n.sub ? 1 : 0) + (n.sub > 0 ? 1024 : 0);
   const shapedVelocity = (n: Note) => {
-    const shaped = mapIntensity(n.base * (n.fill || n.accent ? 1 : positionWeight(n.voice, n.step)), s.intensity);
+    const shaped = expand(n.base * (n.fill || n.accent ? 1 : positionWeight(n.voice, n.step)), s.intensity);
     const dyn = PHRASE_DYNAMICS * smooth(c.seed, Stage.Dynamics, 0, c.bar + n.step / STEPS, 4);
     return shaped + dyn + VELOCITY_NOISE * tri(c.seed, c.bar, Stage.Velocity, keyOf(n));
   };
   const backbeats = notes.filter((n) => n.voice === 'snare' && BACKBEATS.includes(n.step));
   const reference = backbeats.length
-    ? backbeats.reduce((a, n) => a + clamp(shapedVelocity(n), 0.05, 1), 0) / backbeats.length
-    : mapIntensity(0.9, s.intensity);
+    ? backbeats.reduce((a, n) => a + limit(shapedVelocity(n)), 0) / backbeats.length
+    : limit(expand(0.9, s.intensity));
 
   const start = c.fill ? fillStart(c.seed, c.bar, s.intensity) : STEPS;
   for (const step of ghostSteps(pat, s, c)) {
@@ -269,7 +273,7 @@ export function renderBar(p: Pattern, s: Settings, c: BarContext): Hit[] {
       open: n.open,
       ghost: n.ghost,
       offset: clamp(human, -MAX_OFFSET, MAX_OFFSET) + swing + n.sub * sd,
-      velocity: clamp(velocityOf(n), 0.05, 1),
+      velocity: limit(velocityOf(n)),
     };
   });
   return hits.sort((a, b) => a.step - b.step || a.offset - b.offset);

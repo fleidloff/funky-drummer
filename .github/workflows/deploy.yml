@@ -27,8 +27,6 @@ jobs:
       - run: npm ci
       - id: pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
       - run: npm run check
         env:
           NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
