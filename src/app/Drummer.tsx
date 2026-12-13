@@ -37,6 +37,7 @@ const LP_TEXT: Record<Status, string> = {
   absent: 'Plug in a Launchpad X.',
   busy: 'The Launchpad is in use in another tab.',
   denied: 'MIDI access was blocked. Allow it in the site settings.',
+  paused: 'Launchpad paused.',
 };
 
 const countLabel = (step: number) => (step % 4 === 0 ? String(step / 4 + 1) : '');
@@ -75,10 +76,11 @@ export default function Drummer() {
   const flush = useRef(() => {});
   const toast = useRef<HTMLDivElement | null>(null);
   const clearToast = useRef<HTMLDivElement | null>(null);
+  const clearButton = useRef<HTMLButtonElement | null>(null);
   const [cleared, setCleared] = useState<{ id: string; saved: Pattern; empty: Pattern } | null>(null);
   const canUndoClear = !!cleared && store.active === cleared.id && state.pattern === cleared.empty;
   const [lpSupported, setLpSupported] = useState(false);
-  const [lpStatus, setLpStatus] = useState<Status | 'off'>('off');
+  const [lpStatus, setLpStatus] = useState<Status | 'off' | 'connecting'>('off');
   const lp = useRef<{ link: Link | null; mode: Mode; step: number | null; slot: string | null; status: Status | null; repeat: number }>({
     link: null, mode: { view: 'grid', page: 0, held: [] }, step: null, slot: null, status: null, repeat: 0,
   });
@@ -208,6 +210,8 @@ export default function Drummer() {
       live = false;
       l.link?.close();
       l.link = null;
+      l.mode.held = [];
+      clearTimeout(l.repeat);
     };
   }, []);
 
@@ -295,10 +299,11 @@ export default function Drummer() {
     const id = newId();
     const empty = emptyPattern();
     const fork = forkName(store);
+    const focusUndo = fromScreen || document.activeElement === clearButton.current;
     setCleared({ id: store.active ?? id, saved: state.pattern, empty });
     dispatch({ type: 'set', patch: { pattern: empty }, newId: id });
     say(`Cleared${fork ? ` and saved as ${fork}` : ''}. Undo is next to the grooves.`, true);
-    if (fromScreen) requestAnimationFrame(() => clearToast.current?.querySelector('button')?.focus());
+    if (focusUndo) requestAnimationFrame(() => clearToast.current?.querySelector('button')?.focus());
   }
 
   function undoClear() {
@@ -383,10 +388,14 @@ export default function Drummer() {
   }
 
   function lpConnect() {
-    lp.current.link = connect({
+    lp.current.link?.close();
+    lp.current.status = null;
+    setLpStatus('connecting');
+    const link: Link = connect({
       onPress: (n, down) => lpLive.current.press(n, down),
       frame: () => lpLive.current.frame(),
       onStatus: (s) => {
+        if (lp.current.link !== link) return;
         if (s !== 'ready') {
           stopRepeat();
           lp.current.mode.held = [];
@@ -400,12 +409,14 @@ export default function Drummer() {
         lp.current.status = s;
       },
     });
+    lp.current.link = link;
   }
 
   function lpDisconnect() {
     lp.current.link?.close();
     lp.current.link = null;
     lp.current.status = null;
+    lp.current.mode.held = [];
     stopRepeat();
     setLpStatus('off');
     say('Launchpad disconnected.');
@@ -429,7 +440,7 @@ export default function Drummer() {
     setDeleted((d) => [...d, { groove, index, active: store.active === id }]);
     dispatch({ type: 'delete', id });
     say(`Deleted ${groove.name}. Undo is next to the grooves.`, true);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.toast button')?.focus());
+    requestAnimationFrame(() => toast.current?.querySelector('button')?.focus());
   }
 
   function undoDelete() {
@@ -620,12 +631,13 @@ export default function Drummer() {
         </div>
         <div className="take">
           <button type="button" className="small-key" onClick={newTake} title="Same groove, new variations">New take</button>
-          <button type="button" className="small-key" onClick={() => clearSteps(true)} disabled={isEmpty(state.pattern)} title="Clear all steps">Clear</button>
+          <button type="button" className="small-key" ref={clearButton} onClick={() => clearSteps(true)} disabled={isEmpty(state.pattern)} title="Clear all steps">Clear</button>
           {lpSupported && (
             <button
               type="button"
               className="small-key"
               aria-pressed={lpStatus !== 'off'}
+              disabled={lpStatus === 'connecting'}
               title="Control with a Novation Launchpad X"
               onClick={lpStatus === 'off' ? lpConnect : lpDisconnect}
             >
@@ -678,13 +690,13 @@ export default function Drummer() {
         {deleted.length > 0 && (
           <div className="toast" ref={toast}>
             Deleted {deleted.at(-1)!.groove.name}
-            <button type="button" className="small-key" onClick={undoDelete}>Undo</button>
+            <button type="button" className="small-key" aria-label="Undo delete" onClick={undoDelete}>Undo</button>
           </div>
         )}
         {canUndoClear && (
           <div className="toast" ref={clearToast}>
             Cleared {store.grooves.find((g) => g.id === store.active)?.name}
-            <button type="button" className="small-key" onClick={undoClear}>Undo</button>
+            <button type="button" className="small-key" aria-label="Undo clear" onClick={undoClear}>Undo</button>
           </div>
         )}
       </section>

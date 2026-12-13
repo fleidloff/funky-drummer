@@ -174,7 +174,7 @@ const ALL: number[] = [];
 for (let row = 1; row <= 9; row++) for (let col = 1; col <= 9; col++) if (pad(row, col) !== 99) ALL.push(pad(row, col));
 const unknown = (): Frame => new Map(ALL.map((n) => [n, { color: -1 }]));
 
-export type Status = 'busy' | 'ready' | 'absent' | 'denied';
+export type Status = 'busy' | 'ready' | 'absent' | 'denied' | 'paused';
 export interface Link {
   send(frame: Frame): void;
   close(): void;
@@ -196,7 +196,9 @@ export function connect(h: { onPress(n: number, down: boolean): void; onStatus(s
   let output: MIDIOutput | null = null;
   let cache: Frame = new Map();
   let release: (() => void) | null = null;
+  let waiting: AbortController | null = null;
   let closed = false;
+  let runId = 0;
 
   const onMessage = (e: MIDIMessageEvent) => {
     const [status = 0, n = 0, v = 0] = e.data ?? [];
@@ -243,28 +245,40 @@ export function connect(h: { onPress(n: number, down: boolean): void; onStatus(s
     input = output = null;
     release?.();
     release = null;
+    waiting?.abort();
+    waiting = null;
+    runId++;
   };
 
   const run = async () => {
+    const id = ++runId;
+    const stale = () => closed || id !== runId;
     try {
       access ??= await navigator.requestMIDIAccess({ sysex: true });
     } catch {
-      h.onStatus('denied');
+      if (!stale()) h.onStatus('denied');
       return;
     }
-    if (closed) return;
-    const held = await navigator.locks.query();
-    if (held.held?.some((l) => l.name === LOCK)) h.onStatus('busy');
-    void navigator.locks.request(LOCK, () => {
-      if (closed) return;
-      access!.onstatechange = attach;
-      const done = new Promise<void>((r) => (release = r));
-      attach();
-      return done;
-    });
+    const held = await navigator.locks.query().catch(() => null);
+    if (stale()) return;
+    if (held?.held?.some((l) => l.name === LOCK)) h.onStatus('busy');
+    waiting = new AbortController();
+    navigator.locks
+      .request(LOCK, { signal: waiting.signal }, () => {
+        if (stale()) return;
+        waiting = null;
+        access!.onstatechange = attach;
+        const done = new Promise<void>((r) => (release = r));
+        attach();
+        return done;
+      })
+      .catch(() => {});
   };
 
-  const onHide = () => detach();
+  const onHide = () => {
+    detach();
+    if (!closed) h.onStatus('paused');
+  };
   const onShow = (e: PageTransitionEvent) => e.persisted && !closed && void run();
   window.addEventListener('pagehide', onHide);
   window.addEventListener('pageshow', onShow);
