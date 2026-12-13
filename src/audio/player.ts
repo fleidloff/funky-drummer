@@ -21,7 +21,7 @@ export interface Player {
   frame(): Frame | null;
 }
 
-export function createPlayer(onInterrupt: () => void): Player {
+export function createPlayer(onInterrupt: () => void, onTick: () => void): Player {
   let ctx: AudioContext | null = null;
   let kit: Kit | null = null;
   let worker: Worker | null = null;
@@ -64,6 +64,7 @@ export function createPlayer(onInterrupt: () => void): Player {
       queue.push({ time, bar, step });
     }
     if (manualBar !== null && clock.bar > manualBar + 1) manualBar = null;
+    onTick();
   }
 
   function stop() {

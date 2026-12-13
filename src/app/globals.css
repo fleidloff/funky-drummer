@@ -249,6 +249,7 @@ h1 { margin: 0; font: 400 clamp(30px, 5vw, 52px)/1 var(--hand); letter-spacing: 
   .chip, .chip-edit { font-size: 18px; min-height: 44px; }
   .chip-tool { width: 44px; }
   .toast { position: fixed; left: 10px; right: 10px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 3; justify-content: space-between; padding: 8px 12px; background: var(--plate); border: 1.5px solid var(--cap-border); box-shadow: 0 4px 0 var(--cap-edge); }
+  .toast + .toast { bottom: calc(154px + env(safe-area-inset-bottom)); }
   .preset-select select {
     min-height: 44px; padding: 0 10px; font: 700 15px/1 var(--type);
     background: var(--tape); color: var(--marker); border: 1.5px solid var(--cap-border); border-radius: 3px;

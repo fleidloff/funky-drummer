@@ -2,10 +2,15 @@
 
 import { useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { createPlayer, type Player } from '../audio/player';
-import { INSTRUMENTS, STEPS, type Cell, type Instrument } from '../engine/groove';
-import { PRESETS, type Preset } from '../engine/presets';
+import { INSTRUMENTS, STEPS, type Cell, type Instrument, type Pattern } from '../engine/groove';
+import { PRESETS } from '../engine/presets';
+import { activePage, BTN, connect, HOLD, ledFrame, midiGranted, midiSupported, padIntent, type Frame, type Intent, type Link, type Mode, type Status } from '../launchpad';
 import {
+  activeSlotId,
   DEFAULT_STATE,
+  emptyPattern,
+  isEmpty,
+  presetId as presetOf,
   decodeUrl,
   encodeUrl,
   initStore,
@@ -27,11 +32,17 @@ const NOTICE_MS = 4000;
 const UNDO_MS = 8000;
 const newId = () => Math.random().toString(36).slice(2, 10);
 const otherSeed = (current: number) => (current + 1 + Math.floor(Math.random() * 0xffff)) % 0x10000;
+const LP_TEXT: Record<Status, string> = {
+  ready: 'Launchpad X connected.',
+  absent: 'Plug in a Launchpad X.',
+  busy: 'The Launchpad is in use in another tab.',
+  denied: 'MIDI access was blocked. Allow it in the site settings.',
+};
 
 const countLabel = (step: number) => (step % 4 === 0 ? String(step / 4 + 1) : '');
 const cellName = (inst: Instrument, step: number, cell: Cell) =>
   `${ROW_NAME[inst]}, beat ${Math.floor(step / 4) + 1}${step % 4 ? ' ' + COUNTS[step % 4] : ''}: ${STATE_NAME[cell]}`;
-const isPreset = (p: Preset, s: AppState) => p.bpm === s.bpm && p.swing === s.swing && JSON.stringify(p.pattern) === JSON.stringify(s.pattern);
+const focusGrid = () => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.cell[tabindex="0"]')?.focus());
 const shareUrl = (s: AppState) => `${location.href.split('#')[0]}#g=${encodeUrl(s)}`;
 
 interface Position {
@@ -63,6 +74,17 @@ export default function Drummer() {
   const saveFailed = useRef(false);
   const flush = useRef(() => {});
   const toast = useRef<HTMLDivElement | null>(null);
+  const clearToast = useRef<HTMLDivElement | null>(null);
+  const [cleared, setCleared] = useState<{ id: string; saved: Pattern; empty: Pattern } | null>(null);
+  const canUndoClear = !!cleared && store.active === cleared.id && state.pattern === cleared.empty;
+  const [lpSupported, setLpSupported] = useState(false);
+  const [lpStatus, setLpStatus] = useState<Status | 'off'>('off');
+  const lp = useRef<{ link: Link | null; mode: Mode; step: number | null; slot: string | null; status: Status | null; repeat: number }>({
+    link: null, mode: { view: 'grid', page: 0, held: [] }, step: null, slot: null, status: null, repeat: 0,
+  });
+  const lpLive = useRef<{ frame: () => Frame; press: (n: number, down: boolean) => void; bpm: (d: number) => void; connect: () => void }>({
+    frame: () => new Map(), press: () => {}, bpm: () => {}, connect: () => {},
+  });
 
   const say = (text: string, onPhone = false) => {
     setMessage(text);
@@ -162,7 +184,32 @@ export default function Drummer() {
     return () => clearTimeout(t);
   }, [deleted]);
 
+  useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => {
+      const hadFocus = clearToast.current?.contains(document.activeElement);
+      setCleared(null);
+      if (hadFocus) focusGrid();
+    }, UNDO_MS);
+    return () => clearTimeout(t);
+  }, [cleared]);
+
   useEffect(() => () => player.current?.stop(), []);
+
+  useEffect(() => {
+    if (!midiSupported()) return;
+    // navigator only exists after mount; the static HTML has no Launchpad button.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLpSupported(true);
+    let live = true;
+    void midiGranted().then((ok) => live && ok && lpLive.current.connect());
+    const l = lp.current;
+    return () => {
+      live = false;
+      l.link?.close();
+      l.link = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!playing) return;
@@ -181,10 +228,6 @@ export default function Drummer() {
             kick: now.some((h) => h.voice === 'kick'),
           };
         });
-        if (fillBarRef.current !== null && f.bar > fillBarRef.current) {
-          setFill(null);
-          say('Fill played.');
-        }
       }
       raf = requestAnimationFrame(loop);
     };
@@ -198,7 +241,8 @@ export default function Drummer() {
         setPlaying(false);
         setFill(null);
         say('Audio was interrupted. Press play to go on.', true);
-      });
+      }, onTick);
+      lp.current.step = null;
       player.current.start(state);
       setPlaying(true);
       setPos(null);
@@ -230,6 +274,141 @@ export default function Drummer() {
   function newTake() {
     const seed = otherSeed(state.seed);
     edit({ type: 'set', patch: { seed }, newId: newId() }, `New take ${seed}. `);
+  }
+
+  function onTick() {
+    const f = player.current?.frame();
+    if (!f) return;
+    if (fillBarRef.current !== null && f.bar > fillBarRef.current) {
+      setFill(null);
+      say('Fill played.');
+    }
+    if (f.step !== lp.current.step) {
+      lp.current.step = f.step;
+      lp.current.link?.send(lpLive.current.frame());
+    }
+  }
+
+  function clearSteps(fromScreen: boolean) {
+    if (canUndoClear) return undoClear();
+    if (isEmpty(state.pattern)) return;
+    const id = newId();
+    const empty = emptyPattern();
+    const fork = forkName(store);
+    setCleared({ id: store.active ?? id, saved: state.pattern, empty });
+    dispatch({ type: 'set', patch: { pattern: empty }, newId: id });
+    say(`Cleared${fork ? ` and saved as ${fork}` : ''}. Undo is next to the grooves.`, true);
+    if (fromScreen) requestAnimationFrame(() => clearToast.current?.querySelector('button')?.focus());
+  }
+
+  function undoClear() {
+    if (!cleared || !canUndoClear) return;
+    const hadFocus = clearToast.current?.contains(document.activeElement);
+    dispatch({ type: 'set', patch: { pattern: cleared.saved }, newId: newId() });
+    setCleared(null);
+    say('Steps restored.');
+    if (hadFocus) focusGrid();
+  }
+
+  function lpFrame() {
+    return ledFrame(store, lp.current.mode, {
+      playing,
+      step: playing ? lp.current.step : null,
+      clearUndo: canUndoClear,
+      fillQueued: fillBar !== null,
+    });
+  }
+
+  const stopRepeat = () => clearTimeout(lp.current.repeat);
+
+  function bpmBy(d: number) {
+    const bpm = Math.max(60, Math.min(140, state.bpm + d));
+    if (bpm !== state.bpm) edit({ type: 'set', patch: { bpm }, newId: newId() });
+  }
+
+  function lpPress(n: number, down: boolean) {
+    const mode = lp.current.mode;
+    if (HOLD.includes(n)) {
+      mode.held = mode.held.filter((x) => x !== n);
+      if (down) mode.held.push(n);
+      lp.current.link?.send(lpFrame());
+    }
+    if (!down) {
+      if (n === BTN.left || n === BTN.right) stopRepeat();
+      return;
+    }
+    const intent = padIntent(store, mode, n);
+    if (intent) lpApply(intent);
+  }
+
+  function lpApply(it: Intent) {
+    const mode = lp.current.mode;
+    switch (it.kind) {
+      case 'cell':
+        return edit({ type: 'cell', inst: it.inst, step: it.step, value: it.value, newId: newId() }, `${cellName(it.inst, it.step, it.value)}. `);
+      case 'select':
+        return selectGroove(it.id);
+      case 'preset':
+        return dispatch({ type: 'preset', id: it.id });
+      case 'feel':
+        return edit({ type: 'set', patch: { [it.key]: it.value }, newId: newId() });
+      case 'fillEvery':
+        return edit({ type: 'set', patch: { fillEvery: it.value }, newId: newId() });
+      case 'view':
+        mode.view = it.view;
+        if (it.view === 'grooves') mode.page = activePage(store);
+        return lp.current.link?.send(lpFrame());
+      case 'page':
+        mode.page = it.page;
+        return lp.current.link?.send(lpFrame());
+      case 'bpm': {
+        stopRepeat();
+        bpmBy(it.delta);
+        const again = () => {
+          lpLive.current.bpm(it.delta);
+          lp.current.repeat = window.setTimeout(again, 80);
+        };
+        lp.current.repeat = window.setTimeout(again, 400);
+        return;
+      }
+      case 'clear':
+        return clearSteps(false);
+      case 'take':
+        return newTake();
+      case 'fill':
+        return fill();
+      case 'play':
+        return toggle();
+    }
+  }
+
+  function lpConnect() {
+    lp.current.link = connect({
+      onPress: (n, down) => lpLive.current.press(n, down),
+      frame: () => lpLive.current.frame(),
+      onStatus: (s) => {
+        if (s !== 'ready') {
+          stopRepeat();
+          lp.current.mode.held = [];
+        }
+        if (s === 'denied') {
+          lp.current.link?.close();
+          lp.current.link = null;
+          setLpStatus('off');
+        } else setLpStatus(s);
+        if (s !== lp.current.status) say(LP_TEXT[s], true);
+        lp.current.status = s;
+      },
+    });
+  }
+
+  function lpDisconnect() {
+    lp.current.link?.close();
+    lp.current.link = null;
+    lp.current.status = null;
+    stopRepeat();
+    setLpStatus('off');
+    say('Launchpad disconnected.');
   }
 
   function selectGroove(id: string) {
@@ -305,6 +484,13 @@ export default function Drummer() {
 
   useEffect(() => {
     keys.current = { toggle, fill };
+    lpLive.current = { frame: lpFrame, press: lpPress, bpm: bpmBy, connect: lpConnect };
+    const slot = activeSlotId(store);
+    if (slot !== lp.current.slot) {
+      lp.current.slot = slot;
+      lp.current.mode.page = activePage(store);
+    }
+    lp.current.link?.send(lpFrame());
   });
 
   useEffect(() => {
@@ -348,7 +534,7 @@ export default function Drummer() {
     cells.current[to[0] * STEPS + to[1]]?.focus();
   }
 
-  const presetId = store.active ? '' : PRESETS.find((p) => isPreset(p, state))?.id ?? '';
+  const presetId = presetOf(store) ?? '';
   const chipStop = store.active ?? store.grooves[0]?.id ?? 'add';
   const shownBar = pos?.bar ?? 0;
   const step = playing ? pos?.step ?? -1 : -1;
@@ -434,6 +620,18 @@ export default function Drummer() {
         </div>
         <div className="take">
           <button type="button" className="small-key" onClick={newTake} title="Same groove, new variations">New take</button>
+          <button type="button" className="small-key" onClick={() => clearSteps(true)} disabled={isEmpty(state.pattern)} title="Clear all steps">Clear</button>
+          {lpSupported && (
+            <button
+              type="button"
+              className="small-key"
+              aria-pressed={lpStatus !== 'off'}
+              title="Control with a Novation Launchpad X"
+              onClick={lpStatus === 'off' ? lpConnect : lpDisconnect}
+            >
+              Launchpad
+            </button>
+          )}
         </div>
         <div className="mine" role="toolbar" aria-label="My grooves" ref={chipRow} onKeyDown={onChipKey}>
           {store.grooves.map((g) =>
@@ -481,6 +679,12 @@ export default function Drummer() {
           <div className="toast" ref={toast}>
             Deleted {deleted.at(-1)!.groove.name}
             <button type="button" className="small-key" onClick={undoDelete}>Undo</button>
+          </div>
+        )}
+        {canUndoClear && (
+          <div className="toast" ref={clearToast}>
+            Cleared {store.grooves.find((g) => g.id === store.active)?.name}
+            <button type="button" className="small-key" onClick={undoClear}>Undo</button>
           </div>
         )}
       </section>

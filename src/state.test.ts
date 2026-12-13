@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATE, decodeUrl, encodeUrl, forkName, initStore, mergeGrooves, parseLibrary, storeReducer, type Groove, type Store, migrate, validate, type AppState } from './state';
+import { DEFAULT_STATE, decodeUrl, emptyPattern, encodeUrl, forkName, initStore, mergeGrooves, parseLibrary, storeReducer, type Groove, type Store, migrate, validate, type AppState } from './state';
 import { PRESETS } from './engine/presets';
 import type { Cell } from './engine/groove';
 
@@ -271,5 +271,37 @@ describe('multi-tab merge', () => {
     expect(merged.active).toBe('a');
     expect(merged.grooves.map((x) => x.id)).toEqual(['a', 'theirs']);
     expect(merged.switches).toBe(st.switches + 1);
+  });
+});
+
+describe('cell and clear', () => {
+  const cells = (st: Store) => [...st.state.pattern.kick, ...st.state.pattern.snare, ...st.state.pattern.hihat];
+
+  it('cell sets the exact value and forks a preset', () => {
+    const st = initStore(DEFAULT_STATE);
+    const next = storeReducer(st, { type: 'cell', inst: 'snare', step: 3, value: 2, newId: 'n' });
+    expect(next.active).toBe('n');
+    expect(next.state.pattern.snare[3]).toBe(2);
+    const changed = cells(next).filter((c, i) => c !== cells(st)[i]);
+    expect(changed).toEqual([2]);
+  });
+
+  it('cell with the same or an invalid value changes nothing', () => {
+    const st = initStore(DEFAULT_STATE);
+    const cur = st.state.pattern.kick[0]!;
+    expect(storeReducer(st, { type: 'cell', inst: 'kick', step: 0, value: cur, newId: 'n' })).toBe(st);
+    expect(storeReducer(st, { type: 'cell', inst: 'kick', step: 1, value: 3, newId: 'n' })).toBe(st);
+    expect(storeReducer(st, { type: 'cell', inst: 'kick', step: 16, value: 1, newId: 'n' })).toBe(st);
+  });
+
+  it('clear empties all 48 cells and undo restores them in the same groove', () => {
+    const st = initStore(DEFAULT_STATE);
+    const saved = st.state.pattern;
+    const cleared = storeReducer(st, { type: 'set', patch: { pattern: emptyPattern() }, newId: 'c' });
+    expect(cells(cleared)).toEqual(Array(48).fill(0));
+    const undone = storeReducer(cleared, { type: 'set', patch: { pattern: saved }, newId: 'other' });
+    expect(undone.state.pattern).toEqual(saved);
+    expect(undone.grooves.map((g) => g.id)).toEqual(['c']);
+    expect(undone.active).toBe('c');
   });
 });

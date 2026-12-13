@@ -187,12 +187,13 @@ export const LIBRARY_STORAGE_KEY = LIBRARY_KEY;
 export const loadLibrary = () => parseLibrary(read(LIBRARY_KEY), read(LEGACY_KEY));
 export const saveLibrary = (l: Library) => write(LIBRARY_KEY, { v: LIBRARY_VERSION, grooves: l.grooves, active: l.active });
 
-type Feel = Pick<AppState, 'bpm' | 'swing' | 'intensity' | 'ghost' | 'fillEvery' | 'seed'>;
+type Patch = Pick<AppState, 'pattern' | 'bpm' | 'swing' | 'intensity' | 'ghost' | 'fillEvery' | 'seed'>;
 
 export type Action =
   | { type: 'init'; library: Library }
-  | { type: 'set'; patch: Partial<Feel>; newId: string }
+  | { type: 'set'; patch: Partial<Patch>; newId: string }
   | { type: 'cycle'; inst: Instrument; step: number; newId: string }
+  | { type: 'cell'; inst: Instrument; step: number; value: Cell; newId: string }
   | { type: 'preset'; id: string }
   | { type: 'select'; id: string }
   | { type: 'add'; newId: string }
@@ -223,8 +224,15 @@ export function uniqueName(base: string, grooves: Groove[]): string {
   return `${base} ${n}`;
 }
 
-const presetName = (s: AppState) =>
-  PRESETS.find((p) => p.bpm === s.bpm && p.swing === s.swing && JSON.stringify(p.pattern) === JSON.stringify(s.pattern))?.name;
+const matchPreset = (s: AppState) =>
+  PRESETS.find((p) => p.bpm === s.bpm && p.swing === s.swing && JSON.stringify(p.pattern) === JSON.stringify(s.pattern));
+const presetName = (s: AppState) => matchPreset(s)?.name;
+
+export const presetId = (st: Store) => (st.active ? null : matchPreset(st.state)?.id ?? null);
+export const activeSlotId = (st: Store) => st.active ?? presetId(st);
+
+export const emptyPattern = (): Pattern => ({ kick: Array(STEPS).fill(0), snare: Array(STEPS).fill(0), hihat: Array(STEPS).fill(0) });
+export const isEmpty = (p: Pattern) => INSTRUMENTS.every((i) => p[i].every((c) => c === 0));
 
 export const forkName = (st: Store) => (st.active ? null : uniqueName(presetName(st.state) ?? 'Groove', st.grooves));
 
@@ -262,6 +270,12 @@ export function storeReducer(st: Store, a: Action): Store {
     case 'cycle': {
       const row = [...s.pattern[a.inst]];
       row[a.step] = (((row[a.step] ?? 0) + 1) % (maxCell(a.inst) + 1)) as Cell;
+      return commit(st, { ...s, pattern: { ...s.pattern, [a.inst]: row } }, a.newId);
+    }
+    case 'cell': {
+      const row = [...s.pattern[a.inst]];
+      if (!Number.isInteger(a.step) || a.step < 0 || a.step >= STEPS || a.value > maxCell(a.inst) || row[a.step] === a.value) return st;
+      row[a.step] = a.value;
       return commit(st, { ...s, pattern: { ...s.pattern, [a.inst]: row } }, a.newId);
     }
     case 'preset': {
