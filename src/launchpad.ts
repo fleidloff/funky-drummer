@@ -272,7 +272,9 @@ export function connect(h: { onPress(n: number, down: boolean): void; onStatus(s
         attach();
         return done;
       })
-      .catch(() => {});
+      .catch((e: unknown) => {
+        if (!(e instanceof DOMException && e.name === 'AbortError')) console.error('Launchpad:', e);
+      });
   };
 
   const onHide = () => {

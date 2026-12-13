@@ -121,7 +121,7 @@ h1 { margin: 0; font: 400 clamp(30px, 5vw, 52px)/1 var(--hand); letter-spacing: 
   box-shadow: 0 3px 0 var(--cap-edge); font: 400 11px/1 var(--engrave); letter-spacing: .12em; text-transform: uppercase;
 }
 .small-key:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--cap-edge); }
-.small-key:disabled { cursor: default; opacity: .45; box-shadow: none; transform: translateY(2px); }
+.small-key:disabled, .small-key[aria-disabled="true"] { cursor: default; opacity: .45; box-shadow: none; transform: translateY(2px); }
 .phone-notice { display: none; }
 
 /* step matrix */

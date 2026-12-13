@@ -637,9 +637,9 @@ export default function Drummer() {
               type="button"
               className="small-key"
               aria-pressed={lpStatus !== 'off'}
-              disabled={lpStatus === 'connecting'}
+              aria-disabled={lpStatus === 'connecting'}
               title="Control with a Novation Launchpad X"
-              onClick={lpStatus === 'off' ? lpConnect : lpDisconnect}
+              onClick={() => lpStatus !== 'connecting' && (lpStatus === 'off' ? lpConnect() : lpDisconnect())}
             >
               Launchpad
             </button>
